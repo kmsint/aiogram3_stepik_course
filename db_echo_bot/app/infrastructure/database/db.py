@@ -23,11 +23,11 @@ async def add_user(
             query="""
                 INSERT INTO users(user_id, username, language, role, is_alive, banned)
                 VALUES(
-                    %(user_id)s, 
-                    %(username)s, 
-                    %(language)s, 
-                    %(role)s, 
-                    %(is_alive)s, 
+                    %(user_id)s,
+                    %(username)s,
+                    %(language)s,
+                    %(role)s,
+                    %(is_alive)s,
                     %(banned)s
                 ) ON CONFLICT DO NOTHING;
             """,
@@ -61,7 +61,7 @@ async def get_user(
     async with conn.cursor() as cursor:
         data = await cursor.execute(
             query="""
-                SELECT 
+                SELECT
                     id,
                     user_id,
                     username,
@@ -109,7 +109,7 @@ async def change_user_banned_status_by_id(
                 UPDATE users
                 SET banned = %s
                 WHERE user_id = %s
-            """, 
+            """,
             params=(banned, user_id)
         )
     logger.info("Updated `banned` status to `%s` for user %d", banned, user_id)
@@ -127,10 +127,10 @@ async def change_user_banned_status_by_username(
                 UPDATE users
                 SET banned = %s
                 WHERE username = %s
-            """, 
+            """,
             params=(banned, username)
         )
-    logger.info("Updated `banned` status to `%s` for user %d", banned, username)
+    logger.info("Updated `banned` status to `%s` for username %s", banned, username)
 
 
 async def update_user_lang(
@@ -145,7 +145,7 @@ async def update_user_lang(
                 UPDATE users
                 SET language = %s
                 WHERE user_id = %s
-            """, 
+            """,
             params=(language, user_id)
         )
     logger.info("The language `%s` is set for the user `%s`", language, user_id)
@@ -165,9 +165,9 @@ async def get_user_lang(
         )
         row = await data.fetchone()
     if row:
-        logger.info("The user with `user_id`=%s has the language %s", user_id, row)
+        logger.info("The user with `user_id`=%s has the language %s", user_id, row[0])
     else:
-        logger.warning("No user with `user_id`=%s found in the database, or language is not set", user_id)
+        logger.warning("No user with `user_id`=%s found in the database", user_id)
     return row[0] if row else None
 
 

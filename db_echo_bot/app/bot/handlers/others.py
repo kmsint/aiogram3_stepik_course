@@ -1,6 +1,5 @@
 from aiogram import Router
 from aiogram.types import Message
-from psycopg import AsyncConnection
 
 # Инициализируем роутер уровня модуля
 others_router = Router()

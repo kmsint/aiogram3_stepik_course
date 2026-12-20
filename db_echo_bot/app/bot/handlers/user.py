@@ -16,7 +16,7 @@ from app.infrastructure.database.db import (
     get_user,
     get_user_lang,
 )
-from psycopg.connection_async import AsyncConnection
+from psycopg import AsyncConnection
 
 logger = logging.getLogger(__name__)
 
@@ -27,11 +27,11 @@ user_router = Router()
 # Этот хэндлер срабатывает на команду /start
 @user_router.message(CommandStart())
 async def process_start_command(
-    message: Message, 
-    conn: AsyncConnection, 
-    bot: Bot, 
-    i18n: dict[str, str], 
-    state: FSMContext, 
+    message: Message,
+    conn: AsyncConnection,
+    bot: Bot,
+    i18n: dict[str, str],
+    state: FSMContext,
     admin_ids: list[int],
     translations: dict
 ):
@@ -42,19 +42,23 @@ async def process_start_command(
         else:
             user_role = UserRole.USER
 
+        language = message.from_user.language_code
+        if language not in translations:
+            language = translations["default"]
+
         await add_user(
             conn,
             user_id=message.from_user.id,
             username=message.from_user.username,
-            language=message.from_user.language_code or translations["default"],
+            language=language,
             role=user_role
         )
     else:
         user_role = UserRole(user_row[4])
         await change_user_alive_status(
-            conn, 
-            is_alive=True, 
-            user_id=message.from_user.id, 
+            conn,
+            is_alive=True,
+            user_id=message.from_user.id,
         )
 
     if await state.get_state() == LangSG.lang:
@@ -65,7 +69,7 @@ async def process_start_command(
                 await bot.edit_message_reply_markup(chat_id=message.from_user.id, message_id=msg_id)
         user_lang = await get_user_lang(conn, user_id=message.from_user.id)
         i18n = translations.get(user_lang)
-    
+
     await bot.set_my_commands(
         commands=get_main_menu_commands(i18n=i18n, role=user_role),
         scope=BotCommandScopeChat(

@@ -6,42 +6,42 @@ def get_main_menu_commands(i18n: dict[str, str], role: UserRole):
     if role == UserRole.USER:
         return [
             BotCommand(
-                command='/start',
+                command='start',
                 description=i18n.get('/start_description')
             ),
             BotCommand(
-                command='/lang',
+                command='lang',
                 description=i18n.get('/lang_description')
             ),
             BotCommand(
-                command='/help',
+                command='help',
                 description=i18n.get('/help_description')
             ),
         ]
     elif role == UserRole.ADMIN:
         return [
             BotCommand(
-                command='/start',
+                command='start',
                 description=i18n.get('/start_description')
             ),
             BotCommand(
-                command='/lang',
+                command='lang',
                 description=i18n.get('/lang_description')
             ),
             BotCommand(
-                command='/help',
+                command='help',
                 description=i18n.get('/help_description')
             ),
             BotCommand(
-                command='/ban',
+                command='ban',
                 description=i18n.get('/ban_description')
             ),
             BotCommand(
-                command='/unban',
+                command='unban',
                 description=i18n.get('/unban_description')
             ),
             BotCommand(
-                command='/statistics',
+                command='statistics',
                 description=i18n.get('/statistics_description')
             ),
         ]

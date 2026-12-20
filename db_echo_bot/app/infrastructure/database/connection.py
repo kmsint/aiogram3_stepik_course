@@ -69,6 +69,7 @@ async def get_pg_pool(
     timeout: float | None = 10.0,
 ) -> AsyncConnectionPool:
     conninfo = build_pg_conninfo(db_name, host, port, user, password)
+    db_pool: AsyncConnectionPool | None = None
 
     try:
         db_pool = AsyncConnectionPool(
@@ -87,4 +88,6 @@ async def get_pg_pool(
         return db_pool
     except Exception as e:
         logger.exception("Failed to initialize PostgreSQL pool: %s", e)
+        if db_pool and not db_pool.closed:
+            await db_pool.close()
         raise
