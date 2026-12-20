@@ -57,7 +57,7 @@ async def process_ban_command(
 
     arg_user = args.split()[0].strip()
 
-    if arg_user.isdigit():
+    if arg_user.isdecimal():
         banned_status = await get_user_banned_status_by_id(conn, user_id=int(arg_user))
     elif arg_user.startswith('@'):
         banned_status = await get_user_banned_status_by_username(conn, username=arg_user[1:])
@@ -70,7 +70,7 @@ async def process_ban_command(
     elif banned_status:
         await message.reply(i18n.get('already_banned'))
     else:
-        if arg_user.isdigit():
+        if arg_user.isdecimal():
             await change_user_banned_status_by_id(conn, user_id=int(arg_user), banned=True)
         else:
             await change_user_banned_status_by_username(conn, username=arg_user[1:], banned=True)
@@ -93,7 +93,7 @@ async def process_unban_command(
 
     arg_user = args.split()[0].strip()
 
-    if arg_user.isdigit():
+    if arg_user.isdecimal():
         banned_status = await get_user_banned_status_by_id(conn, user_id=int(arg_user))
     elif arg_user.startswith('@'):
         banned_status = await get_user_banned_status_by_username(conn, username=arg_user[1:])
@@ -104,7 +104,7 @@ async def process_unban_command(
     if banned_status is None:
         await message.reply(i18n.get('no_user'))
     elif banned_status:
-        if arg_user.isdigit():
+        if arg_user.isdecimal():
             await change_user_banned_status_by_id(conn, user_id=int(arg_user), banned=False)
         else:
             await change_user_banned_status_by_username(conn, username=arg_user[1:], banned=False)

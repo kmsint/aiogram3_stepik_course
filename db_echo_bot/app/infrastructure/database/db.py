@@ -40,6 +40,9 @@ async def add_user(
                 "banned": banned,
             },
         )
+        if cursor.rowcount == 0:
+            logger.info("User %d already exists, nothing added", user_id)
+            return
     logger.info(
         "User added. Table=`%s`, user_id=%d, created_at='%s', "
         "language='%s', role=%s, is_alive=%s, banned=%s",
