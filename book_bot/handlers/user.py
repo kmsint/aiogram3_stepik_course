@@ -16,7 +16,7 @@ user_router = Router()
 # и отправлять ему приветственное сообщение
 @user_router.message(CommandStart())
 async def process_start_command(message: Message, db: dict):
-    await message.answer(LEXICON[message.text])
+    await message.answer(LEXICON["/start"])
     if message.from_user.id not in db["users"]:
         db["users"][message.from_user.id] = deepcopy(db.get("user_template"))
 
@@ -25,7 +25,7 @@ async def process_start_command(message: Message, db: dict):
 # и отправлять пользователю сообщение со списком доступных команд в боте
 @user_router.message(Command(commands="help"))
 async def process_help_command(message: Message):
-    await message.answer(LEXICON[message.text])
+    await message.answer(LEXICON["/help"])
 
 
 # Этот хэндлер будет срабатывать на команду "/beginning"
@@ -67,7 +67,7 @@ async def process_continue_command(message: Message, book: dict, db: dict):
 async def process_bookmarks_command(message: Message, book: dict, db: dict):
     if db["users"][message.from_user.id]["bookmarks"]:
         await message.answer(
-            text=LEXICON[message.text],
+            text=LEXICON["/bookmarks"],
             reply_markup=create_bookmarks_keyboard(
                 *db["users"][message.from_user.id]["bookmarks"], book=book
             ),
@@ -140,6 +140,7 @@ async def process_bookmark_press(callback: CallbackQuery, book: dict, db: dict):
             "forward",
         ),
     )
+    await callback.answer()
 
 
 # Этот хэндлер будет срабатывать на нажатие инлайн-кнопки
@@ -152,6 +153,7 @@ async def process_edit_press(callback: CallbackQuery, book: dict, db: dict):
             *db["users"][callback.from_user.id]["bookmarks"], book=book
         ),
     )
+    await callback.answer()
 
 
 # Этот хэндлер будет срабатывать на нажатие инлайн-кнопки
@@ -159,19 +161,21 @@ async def process_edit_press(callback: CallbackQuery, book: dict, db: dict):
 @user_router.callback_query(F.data == "cancel")
 async def process_cancel_press(callback: CallbackQuery):
     await callback.message.edit_text(text=LEXICON["cancel_text"])
+    await callback.answer()
 
 
 # Этот хэндлер будет срабатывать на нажатие инлайн-кнопки
 # с закладкой из списка закладок к удалению
 @user_router.callback_query(IsDelBookmarkCallbackData())
 async def process_del_bookmark_press(callback: CallbackQuery, book: dict, db: dict):
-    db["users"][callback.from_user.id]["bookmarks"].remove(int(callback.data[:-3]))
+    db["users"][callback.from_user.id]["bookmarks"].discard(int(callback.data[:-3]))
     if db["users"][callback.from_user.id]["bookmarks"]:
         await callback.message.edit_text(
-            text=LEXICON["/bookmarks"],
+            text=LEXICON["edit_bookmarks"],
             reply_markup=create_edit_keyboard(
                 *db["users"][callback.from_user.id]["bookmarks"], book=book
             ),
         )
     else:
         await callback.message.edit_text(text=LEXICON["no_bookmarks"])
+    await callback.answer()

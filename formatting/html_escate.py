@@ -39,7 +39,7 @@ async def process_html_decoration_command(message: Message):
              f"{html_decoration.spoiler("Это спойлер")}\n"
              f"{html_decoration.code("Это моноширинный текст")}\n"
              f"{html_decoration.pre("Это отдельный блок текста")}\n"
-             f"{html_decoration.quote("Это цитата")}\n"
+             f"{html_decoration.blockquote("Это цитата")}\n"
              f"{html_decoration.link(value="Это ссылка", link="https://stepik.org/120924")}\n"
     )
 
@@ -50,7 +50,7 @@ async def process_html_escape_command(message: Message):
     await message.answer(
         text=f"{html.escape(
             "Метод html.escape позволяет писать в сообщениях символы, "
-            "используемые в html-тегах, когда установлен <code>ParseMode.HTML</code>,"
+            "используемые в html-тегах, когда установлен <code>ParseMode.HTML</code>, "
             "без замены их специальными экранирующими последовательностями. "
             "Без данного метода телеграм не сможет корректно "
             "обработать текст, содержащий <, > и &."

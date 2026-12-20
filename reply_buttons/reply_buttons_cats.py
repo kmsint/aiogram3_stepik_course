@@ -32,16 +32,16 @@ async def process_start_command(message: Message):
     )
 
 
-# Этот хэндлер будет срабатывать на ответ "Собак 🦮" и удалять клавиатуру
+# Этот хэндлер будет срабатывать на ответ "Собак 🦮" и скрывать клавиатуру
 @dp.message(F.text == 'Собак 🦮')
 async def process_dog_answer(message: Message):
     await message.answer(
         text='Да, несомненно, кошки боятся собак. '
-             'Но вы видели как они боятся огурцов?'
+             'Но вы видели, как они боятся огурцов?'
     )
 
 
-# Этот хэндлер будет срабатывать на ответ "Огурцов 🥒" и удалять клавиатуру
+# Этот хэндлер будет срабатывать на ответ "Огурцов 🥒" и скрывать клавиатуру
 @dp.message(F.text == 'Огурцов 🥒')
 async def process_cucumber_answer(message: Message):
     await message.answer(

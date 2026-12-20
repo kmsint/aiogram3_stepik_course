@@ -99,6 +99,7 @@ async def process_button_press(callback: CallbackQuery, bot: Bot):
             ),
             reply_markup=markup
         )
+    await callback.answer()
 
 
 # Этот хэндлер будет срабатывать на все остальные сообщения

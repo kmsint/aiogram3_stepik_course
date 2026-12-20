@@ -5,7 +5,6 @@ from aiogram.filters import CommandStart
 from aiogram.types import (
     KeyboardButton,
     KeyboardButtonRequestChat,
-    KeyboardButtonRequestUser,
     KeyboardButtonRequestUsers,
     Message,
     ReplyKeyboardMarkup,
@@ -20,16 +19,15 @@ kb_builder = ReplyKeyboardBuilder()
 # Создаем кнопки
 request_user_btn = KeyboardButton(
     text="Выбрать пользователя",
-    request_user=KeyboardButtonRequestUser(
+    request_users=KeyboardButtonRequestUsers(
         request_id=42,
-        user_is_premium=False
+        max_quantity=1
     )
 )
 request_users_btn = KeyboardButton(
     text="Выбрать пользователей",
     request_users=KeyboardButtonRequestUsers(
         request_id=77,
-        user_is_premium=False,
         max_quantity=3
     )
 )
@@ -37,8 +35,7 @@ request_chat_btn = KeyboardButton(
     text="Выбрать чат",
     request_chat=KeyboardButtonRequestChat(
         request_id=1408,
-        chat_is_channel=False,
-        chat_is_forum=False
+        chat_is_channel=False
     )
 )
 # Добавляем кнопки в билдер
@@ -58,13 +55,7 @@ async def process_start_command(message: Message):
     )
 
 
-# Этот хэндлер будет срабатывать на выбор пользователя из списка
-@dp.message(F.user_shared)
-async def process_user_shared(message: Message):
-    print(message.model_dump_json(indent=4, exclude_none=True))
-
-
-# Этот хэндлер будет срабатывать на выбор пользователей из списка
+# Этот хэндлер будет срабатывать на выбор пользователя или пользователей из списка
 @dp.message(F.users_shared)
 async def process_users_shared(message: Message):
     print(message.model_dump_json(indent=4, exclude_none=True))

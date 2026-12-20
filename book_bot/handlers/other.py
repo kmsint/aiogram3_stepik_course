@@ -8,4 +8,7 @@ other_router = Router()
 # не предусмотренные логикой работы бота
 @other_router.message()
 async def send_echo(message: Message):
-    await message.answer(f"Это эхо! {message.text}")
+    if message.text:
+        await message.answer(f"Это эхо! {message.text}")
+    else:
+        await message.answer("Это эхо! Но пока я умею повторять только текст.")

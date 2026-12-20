@@ -22,7 +22,7 @@ class FirstInnerMiddleware(BaseMiddleware):
 
         result = await handler(event, data)
 
-        logger.debug("Выходим из миддлвари  %s", __class__.__name__)
+        logger.debug("Выходим из миддлвари %s", __class__.__name__)
 
         return result
 
@@ -42,7 +42,7 @@ class SecondInnerMiddleware(BaseMiddleware):
 
         result = await handler(event, data)
 
-        logger.debug("Выходим из миддлвари  %s", __class__.__name__)
+        logger.debug("Выходим из миддлвари %s", __class__.__name__)
 
         return result
 
@@ -62,6 +62,6 @@ class ThirdInnerMiddleware(BaseMiddleware):
 
         result = await handler(event, data)
 
-        logger.debug("Выходим из миддлвари  %s", __class__.__name__)
+        logger.debug("Выходим из миддлвари %s", __class__.__name__)
 
         return result
