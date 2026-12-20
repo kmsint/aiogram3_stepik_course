@@ -1,0 +1,55 @@
+"""db_echo_bot needs Postgres and Redis to run, so only what works offline is
+checked: the config, all modules import, the routers and middlewares assemble."""
+import pytest
+from aiogram import Dispatcher
+
+from conftest import FAKE_TOKEN
+
+ENV = {
+    'LOG_LEVEL': 'INFO', 'LOG_FORMAT': '%(message)s',
+    'BOT_TOKEN': FAKE_TOKEN, 'ADMIN_IDS': '1,2',
+    'POSTGRES_DB': 'db', 'POSTGRES_HOST': 'localhost', 'POSTGRES_PORT': '5432',
+    'POSTGRES_USER': 'user', 'POSTGRES_PASSWORD': 'password',
+    'REDIS_DATABASE': '0', 'REDIS_HOST': 'localhost', 'REDIS_PORT': '6379',
+    'REDIS_USERNAME': 'default', 'REDIS_PASSWORD': 'password',
+}
+
+
+@pytest.fixture
+def folder(monkeypatch, bot_folder):
+    bot_folder('db_echo_bot')
+    for key, value in ENV.items():
+        monkeypatch.setenv(key, value)
+
+
+def test_config_is_read_through_environs(folder):
+    from config.config import load_config
+    config = load_config()
+    assert config.bot.token == FAKE_TOKEN
+    assert config.bot.admin_ids == [1, 2]
+    assert config.db.port == 5432
+    assert config.redis.host == 'localhost'
+
+
+def test_routers_middlewares_and_translations_assemble(folder):
+    from app.bot import main as main_function  # noqa: F401 (imports everything)
+    from app.bot.handlers.admin import admin_router
+    from app.bot.handlers.others import others_router
+    from app.bot.handlers.settings import settings_router
+    from app.bot.handlers.user import user_router
+    from app.bot.i18n.translator import get_translations
+    from app.bot.middlewares.database import DataBaseMiddleware
+    from app.bot.middlewares.i18n import TranslatorMiddleware
+    from app.bot.middlewares.lang_settings import LangSettingsMiddleware
+    from app.bot.middlewares.shadow_ban import ShadowBanMiddleware
+    from app.bot.middlewares.statistics import ActivityCounterMiddleware
+
+    dp = Dispatcher()
+    dp.include_routers(settings_router, admin_router, user_router,
+                       others_router)
+    for middleware in (DataBaseMiddleware, ShadowBanMiddleware,
+                       ActivityCounterMiddleware, LangSettingsMiddleware,
+                       TranslatorMiddleware):
+        dp.update.middleware(middleware())
+
+    assert {'en', 'ru'} <= set(get_translations())

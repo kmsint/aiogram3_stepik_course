@@ -1,0 +1,30 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            db_echo_bot/requirements.txt
+            bot_template_simple/requirements.txt
+      # Every folder's own requirements, as a student would install them.
+      - run: |
+          pip install -r requirements.txt
+          pip install -r db_echo_bot/requirements.txt
+          pip install -r bot_template_simple/requirements.txt
+          pip install pytest
+      - run: python -m pytest -q smoke_tests
