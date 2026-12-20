@@ -20,7 +20,7 @@ async def main() -> None:
 
     # Конфигурируем логирование
     logging.basicConfig(
-        level=logging.getLevelName(level=config.log.level),
+        level=config.log.level,
         format=config.log.format,
     )
     # Выводим в консоль информацию о начале запуска бота
