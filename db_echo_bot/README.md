@@ -8,7 +8,7 @@ This project is a **Telegram Echo Bot** powered by `aiogram`, designed to demons
 
 - **Echo replies**: Replies to all user messages.
 - **User registration**: Automatically stores new users in the `users` table.
-- **Activity tracking**: Tracks user interactions per day in the `statistics` table.
+- **Activity tracking**: Tracks user interactions per day in the `activity` table.
 - **Multilingual interface**: Allows users to set interface language (EN / RU).
 - **Role-based behavior**: Distinguishes between regular users and admins.
 
@@ -66,7 +66,7 @@ pip install -r requirements.txt
 python3 -m migrations.create_tables
 ```
 
-7. Run main.py to launch the bot:
+9. Run main.py to launch the bot:
 
 ```bash
 python3 main.py
@@ -79,13 +79,13 @@ python3 main.py
 - Adds user to users table if not existing.
 - Records initial language.
 - Assigns user or admin role.
-- Logs activity in statistics.
+- Logs activity in the `activity` table.
 - Displays localized `/help` message and `Menu`.
 
 ### Command `/help`:
 
 - Shows user-friendly command summary (localized).
-- Logs activity to statistics.
+- Logs activity in the `activity` table.
 
 ### Command `/lang`:
 
