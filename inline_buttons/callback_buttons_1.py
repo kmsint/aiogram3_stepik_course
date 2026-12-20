@@ -45,20 +45,24 @@ async def process_start_command(message: Message):
 # с data `button_1_click`
 @dp.callback_query(F.data == 'button_1_click')
 async def process_button_1_click(callback: CallbackQuery):
-    await callback.message.edit_text(
-        text='Была нажата КНОПКА 1',
-        reply_markup=callback.message.reply_markup
-    )
+    if callback.message.text != 'Была нажата КНОПКА 1':
+        await callback.message.edit_text(
+            text='Была нажата КНОПКА 1',
+            reply_markup=callback.message.reply_markup
+        )
+    await callback.answer()
 
 
 # Этот хэндлер будет срабатывать на апдейт типа CallbackQuery
 # с data `button_2_click`
 @dp.callback_query(F.data == 'button_2_click')
 async def process_button_2_click(callback: CallbackQuery):
-    await callback.message.edit_text(
-        text='Была нажата КНОПКА 2',
-        reply_markup=callback.message.reply_markup
-    )
+    if callback.message.text != 'Была нажата КНОПКА 2':
+        await callback.message.edit_text(
+            text='Была нажата КНОПКА 2',
+            reply_markup=callback.message.reply_markup
+        )
+    await callback.answer()
 
 
 if __name__ == "__main__":

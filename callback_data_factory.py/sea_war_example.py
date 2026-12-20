@@ -97,20 +97,20 @@ async def process_start_command(message: Message):
 # Этот хэндлер будет срабатывать на нажатие любой инлайн-кнопки на поле,
 # запускать логику проверки результата нажатия и формирования ответа
 @dp.callback_query(FieldCallbackFactory.filter())
-async def process_category_press(
+async def process_field_press(
     callback: CallbackQuery, callback_data: FieldCallbackFactory
 ):
     field = users[callback.from_user.id]["field"]
-    ships = users[callback.from_user.id]["ships"]
+    user_ships = users[callback.from_user.id]["ships"]
     if (
         field[callback_data.x][callback_data.y] == 0
-        and ships[callback_data.x][callback_data.y] == 0
+        and user_ships[callback_data.x][callback_data.y] == 0
     ):
         answer = LEXICON["miss"]
         field[callback_data.x][callback_data.y] = 1
     elif (
         field[callback_data.x][callback_data.y] == 0
-        and ships[callback_data.x][callback_data.y] == 1
+        and user_ships[callback_data.x][callback_data.y] == 1
     ):
         answer = LEXICON["hit"]
         field[callback_data.x][callback_data.y] = 2

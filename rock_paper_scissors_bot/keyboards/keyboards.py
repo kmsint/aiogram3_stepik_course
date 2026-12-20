@@ -8,7 +8,7 @@ from lexicon.lexicon import LEXICON_RU
 button_yes = KeyboardButton(text=LEXICON_RU["yes_button"])
 button_no = KeyboardButton(text=LEXICON_RU["no_button"])
 
-# Инициализируем билдер для клавиатуры с кнопками "✅ Давай" и "Не хочу!"
+# Инициализируем билдер для клавиатуры с кнопками "✅ Давай!" и "Не хочу!"
 yes_no_kb_builder = ReplyKeyboardBuilder()
 
 # Добавляем кнопки в билдер с аргументом width=2

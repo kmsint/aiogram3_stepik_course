@@ -53,7 +53,10 @@ async def process_contact(message: Message):
 @dp.message(F.location)
 async def process_location(message: Message):
     await message.answer(
-        text=f'Ваши координаты: {message.location.latitude, message.location.longitude}',
+        text=(
+            f'Ваши координаты: {message.location.latitude}, '
+            f'{message.location.longitude}'
+        ),
     )
     print(message.model_dump_json(indent=4, exclude_none=True))
 

@@ -35,7 +35,7 @@ async def main() -> None:
     bot = Bot(token=config.bot.token)
     dp = Dispatcher()
 
-    # Регистриуем роутеры в диспетчере
+    # Регистрируем роутеры в диспетчере
     dp.include_router(user_router)
     dp.include_router(other_router)
 
@@ -44,7 +44,7 @@ async def main() -> None:
     user_router.callback_query.outer_middleware(SecondOuterMiddleware())
     other_router.message.outer_middleware(ThirdOuterMiddleware())
     user_router.message.middleware(FirstInnerMiddleware())
-    user_router.message.middleware(SecondInnerMiddleware())
+    user_router.callback_query.middleware(SecondInnerMiddleware())
     other_router.message.middleware(ThirdInnerMiddleware())
 
     # Запускаем polling

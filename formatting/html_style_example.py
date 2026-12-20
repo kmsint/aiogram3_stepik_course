@@ -185,12 +185,12 @@ async def process_blockquote_command(message: Message):
 @dp.message(Command(commands="blockquoteexp"))
 async def process_blockquoteexp_command(message: Message):
     await message.answer(
-        text="&lt;blockquote expandable&gt;Это цитата, которая рскрывается. "
+        text="&lt;blockquote expandable&gt;Это цитата, которая раскрывается. "
              "Видимой остаётся только её часть. Чтобы увидеть цитату полностью - "
              "нужно нажать на её правый нижний угол. Тогда она раскроется на всю "
              "ширину и можно будет прочитать полный текст данной "
              "цитаты&lt;/blockquote&gt;:\n\n"
-             "<blockquote expandable>Это цитата, которая рскрывается. Видимой "
+             "<blockquote expandable>Это цитата, которая раскрывается. Видимой "
              "остаётся только её часть. Чтобы увидеть цитату полностью - нужно "
              "нажать на её правый нижний угол. Тогда она раскроется на всю ширину "
              "и можно будет прочитать полный текст данной цитаты</blockquote>"

@@ -49,13 +49,13 @@ async def process_more_press(callback: CallbackQuery):
         [InlineKeyboardButton(text='Хочу еще!', callback_data='more')]
     ]
     markup = InlineKeyboardMarkup(inline_keyboard=keyboard)
-    # Отвечаем на callback, чтобы убрать часики
-    await callback.answer()
     # Отправляем в чат новое сообщение с шуткой
     await callback.message.answer(
         text=jokes[random_joke()],
         reply_markup=markup
     )
+    # Отвечаем на callback, чтобы убрать часики
+    await callback.answer()
 
 
 # # Этот хэндлер будет срабатывать на нажатие кнопки "Хочу еще!" и
