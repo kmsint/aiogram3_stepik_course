@@ -121,3 +121,57 @@ def test_start_stores_only_a_supported_language(
     ))
 
     assert added['language'] == stored
+
+
+@pytest.mark.parametrize('handler_name', ['process_ban_command', 'process_unban_command'])
+def test_ban_with_a_superscript_digit_does_not_crash(folder, handler_name):
+    # '²'.isdigit() is True but int('²') raises ValueError; the handlers check
+    # isdecimal(), so '²' is just an incorrect argument.
+    from types import SimpleNamespace
+
+    import app.bot.handlers.admin as admin_module
+
+    replies = []
+
+    async def reply(text=None, **kwargs):
+        replies.append(text)
+
+    i18n = {'incorrect_ban_arg': 'incorrect', 'incorrect_unban_arg': 'incorrect'}
+    message = SimpleNamespace(reply=reply)
+    command = SimpleNamespace(args='²')
+
+    asyncio.run(getattr(admin_module, handler_name)(
+        message, command=command, conn=None, i18n=i18n))
+
+    assert replies == ['incorrect']
+
+
+@pytest.mark.parametrize('rowcount, logged', [
+    (1, 'User added.'),
+    (0, 'User %d already exists, nothing added'),
+])
+def test_add_user_logs_only_a_real_insert(folder, caplog, rowcount, logged):
+    import logging
+
+    from app.bot.enums.roles import UserRole
+    from app.infrastructure.database import db
+
+    class Cursor:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+        async def execute(self, query, params=None):
+            self.rowcount = rowcount
+
+    class Conn:
+        def cursor(self):
+            return Cursor()
+
+    with caplog.at_level(logging.INFO, logger=db.__name__):
+        asyncio.run(db.add_user(Conn(), user_id=7, username='u', language='ru',
+                                role=UserRole.USER))
+
+    assert [r.msg[:len(logged)] for r in caplog.records] == [logged]
