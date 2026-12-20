@@ -260,7 +260,7 @@ async def add_user_activity(
         await cursor.execute(
             query="""
                 INSERT INTO activity (user_id)
-                VALUES (%s)
+                SELECT user_id FROM users WHERE user_id = %s
                 ON CONFLICT (user_id, activity_date)
                 DO UPDATE
                 SET actions = activity.actions + 1;
@@ -270,7 +270,7 @@ async def add_user_activity(
     logger.info("User activity updated. table=`activity`, user_id=%d", user_id)
 
 
-async def get_statistics(conn: AsyncConnection) -> tuple[Any, ...] | None:
+async def get_statistics(conn: AsyncConnection) -> list[tuple[Any, ...]] | None:
     async with conn.cursor() as cursor:
         data = await cursor.execute(
             query="""

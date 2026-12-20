@@ -46,7 +46,7 @@ async def process_start_command(
             conn,
             user_id=message.from_user.id,
             username=message.from_user.username,
-            language=message.from_user.language_code,
+            language=message.from_user.language_code or translations["default"],
             role=user_role
         )
     else:
