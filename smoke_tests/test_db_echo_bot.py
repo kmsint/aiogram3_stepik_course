@@ -1,5 +1,7 @@
 """db_echo_bot needs Postgres and Redis to run, so only what works offline is
 checked: the config, all modules import, the routers and middlewares assemble."""
+import asyncio
+
 import pytest
 from aiogram import Dispatcher
 
@@ -53,3 +55,69 @@ def test_routers_middlewares_and_translations_assemble(folder):
         dp.update.middleware(middleware())
 
     assert {'en', 'ru'} <= set(get_translations())
+
+
+def test_package_supports_star_import(folder):
+    # `__all__` must hold names (strings): a function object in it makes
+    # `from app.bot import *` raise TypeError.
+    namespace: dict = {}
+    exec('from app.bot import *', namespace)
+    assert callable(namespace['main'])
+
+
+def test_menu_commands_follow_bot_api_format(folder):
+    # Bot API: a command is 1-32 lowercase letters, digits or underscores,
+    # without the leading slash (Telegram adds it in the menu itself).
+    import re
+
+    from app.bot.enums.roles import UserRole
+    from app.bot.i18n.translator import get_translations
+    from app.bot.keyboards.menu_button import get_main_menu_commands
+
+    i18n = get_translations()['ru']
+    for role in UserRole:
+        commands = get_main_menu_commands(i18n=i18n, role=role)
+        assert commands
+        for command in commands:
+            assert re.fullmatch(r'[a-z0-9_]{1,32}', command.command), command
+
+
+@pytest.mark.parametrize('language_code, stored', [
+    ('en', 'en'),
+    ('de', 'ru'),   # unsupported language falls back to the default one
+    (None, 'ru'),
+])
+def test_start_stores_only_a_supported_language(
+        folder, monkeypatch, language_code, stored):
+    from types import SimpleNamespace
+
+    import app.bot.handlers.user as user_module
+    from app.bot.i18n.translator import get_translations
+
+    added = {}
+
+    async def get_user(conn, *, user_id):
+        return None
+
+    async def add_user(conn, **kwargs):
+        added.update(kwargs)
+
+    async def noop(*args, **kwargs):
+        return None
+
+    monkeypatch.setattr(user_module, 'get_user', get_user)
+    monkeypatch.setattr(user_module, 'add_user', add_user)
+    translations = get_translations()
+    message = SimpleNamespace(
+        from_user=SimpleNamespace(id=5, username='u', language_code=language_code),
+        answer=noop,
+    )
+    state = SimpleNamespace(get_state=noop, clear=noop)
+    bot = SimpleNamespace(set_my_commands=noop)
+
+    asyncio.run(user_module.process_start_command(
+        message, conn=None, bot=bot, i18n=translations['ru'], state=state,
+        admin_ids=[], translations=translations,
+    ))
+
+    assert added['language'] == stored

@@ -9,11 +9,14 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import BotCommandScopeChat, CallbackQuery, Message
 from app.bot.filters.filters import LocaleFilter
 from app.bot.keyboards.keyboards import get_lang_settings_kb
-from app.bot.states.states import LangSG
-from app.infrastructure.database.db import get_user_lang, get_user_role, update_user_lang
-from psycopg import AsyncConnection
-
 from app.bot.keyboards.menu_button import get_main_menu_commands
+from app.bot.states.states import LangSG
+from app.infrastructure.database.db import (
+    get_user_lang,
+    get_user_role,
+    update_user_lang,
+)
+from psycopg import AsyncConnection
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +35,7 @@ async def process_any_message_when_lang(
     user_id = message.from_user.id
     data = await state.get_data()
     user_lang = data.get("user_lang")
-    
+
     with suppress(TelegramBadRequest):
         msg_id = data.get("lang_settings_msg_id")
         if msg_id:
@@ -76,7 +79,7 @@ async def process_save_click(
         conn, language=data.get("user_lang"), user_id=callback.from_user.id
     )
     await callback.message.edit_text(text=i18n.get("lang_saved"))
-    
+
     user_role = await get_user_role(conn, user_id=callback.from_user.id)
     await bot.set_my_commands(
         commands=get_main_menu_commands(i18n=i18n, role=user_role),
@@ -89,7 +92,7 @@ async def process_save_click(
     await state.set_state()
 
 
-# Этот хэнлер будет срабатывать на нажатие кнопки "Отмена" в режиме настроек языка
+# Этот хэндлер будет срабатывать на нажатие кнопки "Отмена" в режиме настроек языка
 @settings_router.callback_query(F.data == "cancel_lang_button_data")
 async def process_cancel_click(
     callback: CallbackQuery, conn: AsyncConnection, i18n: dict[str, str], state: FSMContext
