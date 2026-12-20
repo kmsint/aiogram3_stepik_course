@@ -101,7 +101,7 @@ async def warning_not_name(message: Message):
 # Этот хэндлер будет срабатывать, если введен корректный возраст
 # и переводить в состояние выбора пола
 @dp.message(StateFilter(FSMFillForm.fill_age),
-            lambda x: x.text.isdigit() and 4 <= int(x.text) <= 120)
+            F.text.isdigit() & F.text.cast(int).in_(range(4, 121)))
 async def process_age_sent(message: Message, state: FSMContext):
     # Cохраняем возраст в хранилище по ключу "age"
     await state.update_data(age=message.text)

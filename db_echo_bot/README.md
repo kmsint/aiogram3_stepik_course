@@ -20,7 +20,7 @@ This project is a **Telegram Echo Bot** powered by `aiogram`, designed to demons
 
 ## Tech Stack
 
-- **Python 3.13** — Primary language of the project.
+- **Python 3.12+** — Primary language of the project (checked on 3.12, 3.13 and 3.14).
 - **aiogram** – Fast and flexible Telegram bot framework for Python.
 - **PostgreSQL** – Relational DB to persist users and their activity.
 - **Redis** – FSM storage for aiogram.

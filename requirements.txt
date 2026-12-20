@@ -1,0 +1,4 @@
+aiogram~=3.34
+environs>=15
+redis>=6
+requests
