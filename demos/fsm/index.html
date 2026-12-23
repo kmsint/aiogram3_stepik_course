@@ -1,0 +1,426 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Состояние у каждого своё</title>
+<style>
+  :root { --fg:#1f2430; --muted:#6b7280; --accent:#2563eb; --bad:#dc2626; --ok:#16a34a; --bg:#ffffff; --panel:#f5f7fb; --u2:#b45309; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin:0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--fg); background:var(--bg); }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 12px; }
+  h1 { font-size: 18px; margin: 0 0 6px; }
+  h2 { font-size: 15px; margin: 14px 0 6px; }
+  p { margin: 0; }
+  code { font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+  button { font: inherit; padding: 6px 10px; border: 1px solid var(--accent); background: #fff; color: var(--accent); border-radius: 6px; cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; }
+  button:disabled { opacity: .45; cursor: default; }
+  .intro { color: var(--muted); font-size: 14px; min-height: 4.4em; }
+  .scenario { display:flex; flex-wrap:wrap; gap:8px; align-items:center; background: var(--panel); border-radius: 8px; padding: 8px 10px; margin: 8px 0 10px; }
+  .scenario .say { flex: 1 1 220px; font-size: 14px; min-height: 4.4em; }
+  .chats { display:grid; grid-template-columns: 1fr; gap: 10px; }
+  @media (min-width: 700px) { .chats { grid-template-columns: 1fr 1fr; } .intro { min-height: 2.9em; } .scenario .say { min-height: 2.9em; } }
+  .chat { border: 1px solid #e5e7eb; border-radius: 8px; overflow: hidden; min-width: 0; }
+  .chat-h { padding: 6px 10px; color:#fff; font-weight: 600; font-size: 14px; display:flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .chat-h small { font-weight: 400; opacity: .9; }
+  .u1 .chat-h { background: var(--accent); } .u2 .chat-h { background: var(--u2); }
+  .log { height: 230px; overflow-y: auto; padding: 8px; background: #eef2f7; display:flex; flex-direction: column; gap: 6px; }
+  .b { max-width: 86%; padding: 6px 9px; border-radius: 10px; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .b.me { align-self: flex-end; background: #dbeafe; border-bottom-right-radius: 3px; }
+  .b.bot { align-self: flex-start; background: #fff; border-bottom-left-radius: 3px; }
+  .b.sys { align-self: center; background: none; color: var(--muted); font-size: 12px; text-align: center; max-width: 100%; }
+  .kb { display:flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+  .kb div { display:flex; gap: 4px; }
+  .kb button { flex: 1; padding: 4px 6px; font-size: 13px; background:#e0e7f3; border-color:#c3cde0; color: var(--fg); }
+  .presets { display:flex; flex-wrap: wrap; gap: 6px; padding: 8px; }
+  .presets button { padding: 4px 9px; font-size: 13px; }
+  .free { display:flex; gap: 6px; padding: 0 8px 8px; }
+  .free input { flex: 1; min-width: 0; font: inherit; padding: 5px 8px; border: 1px solid #cbd5e1; border-radius: 6px; }
+  .free .err { font-size: 12px; color: var(--bad); }
+  .hint { min-height: 1.3em; font-size: 12px; color: var(--bad); padding: 0 8px 6px; }
+  .state { border: 1px solid #e5e7eb; border-radius: 8px; padding: 8px 10px; background: var(--panel); min-height: 3.6em; font-size: 14px; }
+  .state .arrow { color: var(--muted); }
+  .trace { position: relative; height: 300px; overflow-y: auto; border: 1px solid #e5e7eb; border-radius: 8px; margin-top: 8px; }
+  .tr { display:flex; gap: 8px; padding: 5px 8px; border-bottom: 1px solid #eef0f4; font-size: 13px; }
+  .tr:last-child { border-bottom: 0; }
+  .tr .ic { flex: none; width: 1.3em; text-align:center; font-weight: 700; }
+  .tr .body { min-width: 0; }
+  .tr .fl { color: var(--muted); overflow-wrap: anywhere; }
+  .tr .why { overflow-wrap: anywhere; }
+  .tr.fail .ic { color: var(--bad); } .tr.fail .why { color: var(--bad); }
+  .tr.skip { opacity: .5; } .tr.skip .ic { color: var(--muted); }
+  .tr.fired { background: #dcfce7; } .tr.fired .ic { color: var(--ok); } .tr.fired .why { color: #166534; }
+  .badge { display:inline-block; font-size: 11px; padding: 0 6px; border-radius: 8px; background: #fef3c7; color: #92400e; margin-left: 4px; white-space: nowrap; }
+  .trace-empty { padding: 10px; color: var(--muted); font-size: 14px; }
+  .caption { color: var(--muted); font-size: 14px; margin: 8px 0; min-height: 9em; }
+  @media (min-width: 700px) { .caption { min-height: 5.8em; } }
+  .caption b { color: var(--fg); }
+  .store { height: 210px; overflow-y: auto; border: 1px solid #e5e7eb; border-radius: 8px; }
+  .row { display:grid; grid-template-columns: 1fr; gap: 2px 12px; padding: 6px 10px; border-bottom: 1px solid #eef0f4; font-size: 13px; border-left: 5px solid transparent; }
+  .row.k1 { border-left-color: var(--accent); } .row.k2 { border-left-color: var(--u2); }
+  .row.hit { background: #fefce8; }
+  .row .lab { color: var(--muted); }
+  .store-empty { padding: 10px; color: var(--muted); font-size: 14px; }
+  @media (min-width: 700px) {
+    .store { height: 130px; }
+    .row { grid-template-columns: 1.6fr 1fr 1fr; }
+    .row .lab { display: none; }
+  }
+  .head-row { display:none; }
+  @media (min-width: 700px) { .head-row { display:grid; grid-template-columns: 1.6fr 1fr 1fr; gap: 0 12px; padding: 4px 10px 4px 15px; font-size: 12px; color: var(--muted); margin-top: 4px; } }
+  .note { color: var(--muted); font-size: 13px; margin-top: 8px; }
+  @media (prefers-reduced-motion: no-preference) { .row.hit { transition: background .4s; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Состояние живёт у каждого пользователя</h1>
+  <p class="intro">Два пользователя пишут одному и тому же боту-анкете из урока 13.1. Бот один, хэндлеры одни, а вот состояние у каждого своё: оно лежит в хранилище под ключом <code>StorageKey</code>, и от него зависит, какой хэндлер получит сообщение. Это <b>сокращённая</b> анкета: имя, возраст, пол, дальше бот ждёт фото (<code>upload_photo</code>); остальные шаги устроены так же.</p>
+
+  <div class="scenario">
+    <button id="step" class="primary">Шаг сценария</button>
+    <button id="reset">Сначала</button>
+    <div class="say" id="say"></div>
+  </div>
+
+  <div class="chats" id="chats"></div>
+
+  <h2>Что сделал бот с последним сообщением</h2>
+  <div class="state" id="state"></div>
+  <div class="caption" id="caption" aria-live="polite"></div>
+  <div class="trace" id="trace"></div>
+
+  <h2>Хранилище <code>MemoryStorage</code></h2>
+  <div class="head-row"><span>ключ</span><span>состояние</span><span>данные</span></div>
+  <div class="store" id="store"></div>
+  <p class="note">В ключе показаны не все поля: остальные (<code>thread_id</code>, <code>destiny</code> и др.) имеют значения по умолчанию. В настоящем боте то же самое делает <code>state.get_state()</code> и <code>state.get_data()</code> для ключа конкретного пользователя.</p>
+</div>
+
+<script id="model">
+// Pure model of the course survey bot (13.1 step 03, shortened), no DOM.
+// Verified against the real aiogram code by check_fsm.mjs (see report).
+var FSMModel = (function () {
+  var BOT_ID = 5424991242, BOT_USERNAME = 'test_bot';
+  var USERS = { 1: 173901673, 2: 482910557 };
+  var G = 'FSMFillForm:';
+  var ST = { fill_name: G + 'fill_name', fill_age: G + 'fill_age', fill_gender: G + 'fill_gender',
+             upload_photo: G + 'upload_photo', fill_education: G + 'fill_education', fill_wish_news: G + 'fill_wish_news' };
+
+  // Command filter: "/cancel", "/cancel arg", "/cancel@bot_username"
+  function cmdOf(text) {
+    var full = text.trim().split(/\s+/)[0] || '';
+    if (full.charAt(0) !== '/') return null;
+    var rest = full.slice(1), at = rest.indexOf('@'), cmd = rest, mention = '';
+    if (at >= 0) { cmd = rest.slice(0, at); mention = rest.slice(at + 1); }
+    if (mention && mention !== BOT_USERNAME) return null;
+    return cmd;
+  }
+  function isAlpha(t) { return /^\p{L}+$/u.test(t); }
+  function ageOk(t) {
+    if (!/^[0-9]+$/.test(t)) return false;
+    var n = BigInt(t); return n >= 4n && n <= 120n;
+  }
+
+  var F_DEF = { label: 'StateFilter(default_state)', fn: function (c) { return c.state === null; },
+                why: function (c) { return 'состояние ' + (c.state === null ? 'None' : c.state) + ', а нужно default_state (None)'; } };
+  var F_NOTDEF = { label: '~StateFilter(default_state)', fn: function (c) { return c.state !== null; },
+                   why: function () { return 'состояние None, то есть default_state — а нужно любое другое'; } };
+  function stateIs(name) {
+    return { label: 'StateFilter(FSMFillForm.' + name + ')', fn: function (c) { return c.state === ST[name]; },
+             why: function (c) { return 'состояние ' + (c.state === null ? 'None' : c.state) + ', а нужно ' + ST[name]; } };
+  }
+  function cmdIs(name, label) {
+    return { label: label, fn: function (c) { return cmdOf(c.text) === name; },
+             why: function (c) { return 'сообщение «' + c.text + '» — не команда /' + name; } };
+  }
+  var F_NAME = { label: 'F.text.isalpha()', fn: function (c) { return isAlpha(c.text); },
+                 why: function (c) { return '«' + c.text + '».isalpha() даёт False'; } };
+  var F_AGE = { label: 'F.text.isdigit() & F.text.cast(int).in_(range(4, 121))', fn: function (c) { return ageOk(c.text); },
+                why: function (c) { return /^[0-9]+$/.test(c.text) ? '«' + c.text + '» — число, но не из диапазона 4–120' : '«' + c.text + '».isdigit() даёт False'; } };
+  var F_PHOTO = { label: 'F.photo[-1].as_(\'largest_photo\')', fn: function () { return false; },
+                  why: function () { return 'в сообщении нет фото (демо отправляет только текст)'; } };
+  function dataIn(list) {
+    return { label: 'F.data.in_([' + list.map(function (x) { return "'" + x + "'"; }).join(', ') + '])',
+             fn: function (c) { return list.indexOf(c.data) >= 0; },
+             why: function (c) { return 'data = \'' + c.data + '\' нет в списке'; } };
+  }
+
+  var KB_GENDER = [['male', 'female'], ['undefined_gender']];
+  var WARN = ' Если вы хотите прервать заполнение анкеты - отправьте команду /cancel';
+  var T = {
+    start: 'Этот бот демонстрирует работу FSM\n\nЧтобы перейти к заполнению анкеты - отправьте команду /fillform',
+    cancel0: 'Отменять нечего. Вы вне машины состояний\n\nЧтобы перейти к заполнению анкеты - отправьте команду /fillform',
+    cancel1: 'Вы вышли из машины состояний\n\nЧтобы снова перейти к заполнению анкеты - отправьте команду /fillform',
+    fillform: 'Пожалуйста, введите ваше имя',
+    nameOk: 'Спасибо!\n\nА теперь введите ваш возраст',
+    nameBad: 'То, что вы отправили не похоже на имя\n\nПожалуйста, введите ваше имя\n\nЕсли вы хотите прервать заполнение анкеты - отправьте команду /cancel',
+    ageOk: 'Спасибо!\n\nУкажите ваш пол',
+    ageBad: 'Возраст должен быть целым числом от 4 до 120\n\nПопробуйте еще раз\n\nЕсли вы хотите прервать заполнение анкеты - отправьте команду /cancel',
+    genderOk: 'Спасибо! А теперь загрузите, пожалуйста, ваше фото',
+    genderBad: 'Пожалуйста, пользуйтесь кнопками при выборе пола\n\nЕсли вы хотите прервать заполнение анкеты - отправьте команду /cancel',
+    photoBad: 'Пожалуйста, на этом шаге отправьте ваше фото\n\nЕсли вы хотите прервать заполнение анкеты - отправьте команду /cancel',
+    eduBad: 'Пожалуйста, пользуйтесь кнопками при выборе образования\n\nЕсли вы хотите прервать заполнение анкеты - отправьте команду /cancel',
+    newsBad: 'Пожалуйста, воспользуйтесь кнопками!\n\nЕсли вы хотите прервать заполнение анкеты - отправьте команду /cancel',
+    noData: 'Вы еще не заполняли анкету. Чтобы приступить - отправьте команду /fillform',
+    echo: 'Извините, моя твоя не понимать'
+  };
+
+  // Handlers in registration order, exactly as in the course code. `unreachable`: the demo never
+  // reaches these states (the photo step is where the shortened survey stops), but the
+  // handlers still sit in the dispatcher and are checked in this order.
+  function ans(text, kb) { var o = { kind: 'send', text: text }; if (kb) o.keyboard = kb; return o; }
+  var MSG = [
+    { name: 'process_start_command', filters: [{ label: 'CommandStart()', fn: function (c) { return cmdOf(c.text) === 'start'; },
+        why: function (c) { return 'сообщение «' + c.text + '» — не команда /start'; } }, F_DEF],
+      run: function (e) { return [ans(T.start)]; } },
+    { name: 'process_cancel_command', filters: [cmdIs('cancel', "Command(commands='cancel')"), F_DEF],
+      run: function () { return [ans(T.cancel0)]; } },
+    { name: 'process_cancel_command_state', filters: [cmdIs('cancel', "Command(commands='cancel')"), F_NOTDEF],
+      run: function (e) { e.state = null; e.data = {}; return [ans(T.cancel1)]; } },
+    { name: 'process_fillform_command', filters: [cmdIs('fillform', "Command(commands='fillform')"), F_DEF],
+      run: function (e) { e.state = ST.fill_name; return [ans(T.fillform)]; } },
+    { name: 'process_name_sent', filters: [stateIs('fill_name'), F_NAME],
+      run: function (e, c) { e.data.name = c.text; e.state = ST.fill_age; return [ans(T.nameOk)]; } },
+    { name: 'warning_not_name', warn: true, filters: [stateIs('fill_name')], run: function () { return [ans(T.nameBad)]; } },
+    { name: 'process_age_sent', filters: [stateIs('fill_age'), F_AGE],
+      run: function (e, c) { e.data.age = c.text; e.state = ST.fill_gender; return [ans(T.ageOk, KB_GENDER)]; } },
+    { name: 'warning_not_age', warn: true, filters: [stateIs('fill_age')], run: function () { return [ans(T.ageBad)]; } },
+    { name: 'warning_not_gender', warn: true, filters: [stateIs('fill_gender')], run: function () { return [ans(T.genderBad)]; } },
+    { name: 'process_photo_sent', unreachable: true, filters: [stateIs('upload_photo'), F_PHOTO], run: function () { return []; } },
+    { name: 'warning_not_photo', warn: true, filters: [stateIs('upload_photo')], run: function () { return [ans(T.photoBad)]; } },
+    { name: 'warning_not_education', warn: true, filters: [stateIs('fill_education')], run: function () { return [ans(T.eduBad)]; } },
+    { name: 'warning_not_wish_news', warn: true, filters: [stateIs('fill_wish_news')], run: function () { return [ans(T.newsBad)]; } },
+    { name: 'process_showdata_command', filters: [cmdIs('showdata', "Command(commands='showdata')"), F_DEF],
+      run: function () { return [ans(T.noData)]; } },
+    { name: 'send_echo', filters: [F_DEF], run: function () { return [ans(T.echo)]; } }
+  ];
+  var CB = [
+    { name: 'process_gender_press', filters: [stateIs('fill_gender'), dataIn(['male', 'female', 'undefined_gender'])],
+      run: function (e, c) { e.data.gender = c.data; e.state = ST.upload_photo; return [{ kind: 'delete' }, ans(T.genderOk)]; } },
+    { name: 'process_education_press', unreachable: true, filters: [stateIs('fill_education'), dataIn(['secondary', 'higher', 'no_edu'])], run: function () { return []; } },
+    { name: 'process_wish_news_press', unreachable: true, filters: [stateIs('fill_wish_news'), dataIn(['yes_news', 'no_news'])], run: function () { return []; } }
+  ];
+
+  function createWorld() { return { store: [] }; }
+  function entryOf(world, u) {
+    var id = USERS[u];
+    for (var i = 0; i < world.store.length; i++) if (world.store[i].key.user_id === id) return world.store[i];
+    // every update reaches a StateFilter, which reads the state and thereby creates the MemoryStorage record
+    var en = { key: { bot_id: BOT_ID, chat_id: id, user_id: id, thread_id: null, destiny: 'default' }, state: null, data: {}, user: u };
+    world.store.push(en); return en;
+  }
+
+  // upd: {text} or {cb}. Returns the handler that fired, the full check trace and the bot's actions.
+  function feed(world, u, upd) {
+    var en = entryOf(world, u);
+    var isCb = upd.cb !== undefined;
+    var ctx = { text: upd.text, data: upd.cb, state: en.state };
+    var list = isCb ? CB : MSG, trace = [], fired = null, sent = [];
+    var before = { state: en.state, data: JSON.parse(JSON.stringify(en.data)) };
+    for (var i = 0; i < list.length; i++) {
+      var h = list[i], row = { name: h.name, filters: h.filters.map(function (f) { return f.label; }), warn: !!h.warn };
+      if (fired) { row.status = 'skip'; trace.push(row); continue; }
+      var bad = null;
+      for (var j = 0; j < h.filters.length; j++) if (!h.filters[j].fn(ctx)) { bad = h.filters[j]; break; }
+      if (bad) { row.status = 'fail'; row.failed = bad.label; row.why = bad.why(ctx); }
+      else { row.status = 'fired'; fired = h; sent = h.run(en, ctx); }
+      trace.push(row);
+    }
+    return { handler: fired ? fired.name : null, trace: trace, sent: sent, before: before,
+             after: { state: en.state, data: JSON.parse(JSON.stringify(en.data)) }, isCb: isCb };
+  }
+  function snapshot(world) {
+    return world.store.map(function (e) { return { key: e.key, state: e.state, data: e.data, user: e.user }; });
+  }
+  return { createWorld: createWorld, feed: feed, snapshot: snapshot, USERS: USERS, BOT_ID: BOT_ID };
+})();
+</script>
+
+<script>
+(function () {
+  var M = FSMModel;
+  var BTN = { male: 'Мужской ♂', female: 'Женский ♀', undefined_gender: '🤷 Пока не ясно' };
+  var PRESETS = ['/start', '/fillform', 'Анна', '25', 'сто', '/cancel'];
+  var SCEN = [
+    { u: 1, text: '/fillform', say: 'Пользователь 1 пишет /fillform: бот переводит его в состояние fill_name.' },
+    { u: 1, text: 'Анна', say: 'Пользователь 1 в fill_name отправляет имя. Оно проходит F.text.isalpha(), и бот переходит к возрасту.' },
+    { u: 2, text: '25', say: 'Теперь «25» пишет Пользователь 2. Он анкету ещё не начинал, его состояние None, и сообщение попадает в send_echo.' },
+    { u: 1, text: '25', say: 'Тот же текст «25», но от Пользователя 1 (состояние fill_age): теперь он проходит проверку возраста.' },
+    { u: 2, text: '/fillform', say: 'Пользователь 2 тоже начинает анкету. Хранилище не перепутало их: у каждого своя запись.' },
+    { u: 2, text: '25', say: 'Снова «25» от Пользователя 2. Но он в состоянии fill_name, и число не похоже на имя: срабатывает «ловушка» warning_not_name.' },
+    { u: 1, text: '/cancel', say: '/cancel от Пользователя 1 сбрасывает состояние и данные только ему. У Пользователя 2 всё на месте.' },
+    { u: 2, text: 'Борис', say: 'Пользователь 2 спокойно продолжает с того же места.' }
+  ];
+  var world, chats, nextId, idx, last, history;
+  var $ = function (id) { return document.getElementById(id); };
+  var chatsEl = $('chats'), els = {};
+
+  function build() {
+    chatsEl.innerHTML = '';
+    [1, 2].forEach(function (u) {
+      var d = document.createElement('div'); d.className = 'chat u' + u;
+      d.innerHTML = '<div class="chat-h"><span>Пользователь ' + u + '</span><small>user_id = ' + M.USERS[u] + '</small></div>' +
+        '<div class="log" id="log' + u + '"></div><div class="presets" id="pre' + u + '"></div>' +
+        '<form class="free" id="fr' + u + '" autocomplete="off"><input id="in' + u + '" maxlength="60" placeholder="Свой текст" aria-label="Сообщение от Пользователя ' + u + '"><button class="primary">Отправить</button></form>' +
+        '<div class="hint" id="hint' + u + '"></div>';
+      chatsEl.appendChild(d);
+      var pre = d.querySelector('.presets');
+      PRESETS.forEach(function (p) {
+        var b = document.createElement('button'); b.type = 'button'; b.textContent = p;
+        b.addEventListener('click', function () { sendText(u, p); }); pre.appendChild(b);
+      });
+      d.querySelector('form').addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        var inp = $('in' + u), t = inp.value.trim(), hint = $('hint' + u);
+        if (!t) return;
+        // Python's isdigit() accepts exotic digits that the model does not parse; keep the demo honest.
+        if (/\p{N}/u.test(t.replace(/[0-9]/g, ''))) { hint.textContent = 'Демо понимает только обычные цифры 0–9.'; return; }
+        hint.textContent = ''; inp.value = ''; sendText(u, t);
+      });
+    });
+  }
+
+  function reset() {
+    world = M.createWorld(); chats = { 1: [], 2: [] }; nextId = 1; idx = 0; last = null; history = [];
+    renderAll();
+  }
+
+  function addBubble(u, b) { b.id = nextId++; chats[u].push(b); return b; }
+
+  function sendText(u, text) { apply(u, { text: text }); }
+  function pressButton(u, msg, data) { apply(u, { cb: data }, msg); }
+
+  function apply(u, upd, msg) {
+    var res = M.feed(world, u, upd);
+    if (upd.text !== undefined) addBubble(u, { cls: 'me', text: upd.text });
+    res.sent.forEach(function (s) {
+      if (s.kind === 'delete') { chats[u] = chats[u].filter(function (b) { return b !== msg; }); }
+      else addBubble(u, { cls: 'bot', text: s.text, kb: s.keyboard });
+    });
+    if (upd.cb !== undefined && !res.handler) addBubble(u, { cls: 'sys', text: 'Нажатие кнопки «' + BTN[upd.cb] + '»: ни один хэндлер не подошёл, бот молчит' });
+    var item = { u: u, upd: upd, res: res };
+    history.push(item); last = item;
+    renderAll();
+  }
+
+  function py(v) {
+    if (v === null) return 'None';
+    if (typeof v === 'string') return "'" + v + "'";
+    if (Array.isArray(v)) return '[' + v.map(py).join(', ') + ']';
+    if (typeof v === 'object') return '{' + Object.keys(v).map(function (k) { return "'" + k + "': " + py(v[k]); }).join(', ') + '}';
+    return String(v);
+  }
+  function stName(s) { return s === null ? 'None' : s; }
+  function esc(s) { return String(s).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); }
+
+  function renderChat(u) {
+    var log = $('log' + u), atEnd = true;
+    log.innerHTML = '';
+    chats[u].forEach(function (b) {
+      var d = document.createElement('div'); d.className = 'b ' + b.cls;
+      d.appendChild(document.createTextNode(b.text));
+      if (b.kb) {
+        var kb = document.createElement('div'); kb.className = 'kb';
+        b.kb.forEach(function (row) {
+          var r = document.createElement('div');
+          row.forEach(function (data) {
+            var bt = document.createElement('button'); bt.type = 'button'; bt.textContent = BTN[data];
+            bt.addEventListener('click', function () { pressButton(u, b, data); });
+            r.appendChild(bt);
+          });
+          kb.appendChild(r);
+        });
+        d.appendChild(kb);
+      }
+      log.appendChild(d);
+    });
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function renderTrace() {
+    var el = $('trace'), st = $('state'), cap = $('caption');
+    el.innerHTML = '';
+    if (!last) {
+      st.innerHTML = 'Отправьте сообщение от любого пользователя (или жмите «Шаг сценария»): здесь появится, какие хэндлеры бот проверил и какой сработал.';
+      el.innerHTML = '<div class="trace-empty">Хэндлеры проверяются по порядку, как они записаны в коде. Первый, у которого прошли все фильтры, получает сообщение.</div>';
+      cap.innerHTML = ''; return;
+    }
+    var r = last.res, what = last.upd.cb !== undefined ? 'нажал кнопку (callback_query, data=\'' + esc(last.upd.cb) + '\')' : 'отправил «' + esc(last.upd.text) + '»';
+    var stLine = '<code>' + esc(stName(r.before.state)) + '</code>';
+    if (r.after.state !== r.before.state) stLine += ' <span class="arrow">→</span> <code>' + esc(stName(r.after.state)) + '</code>';
+    st.innerHTML = '<b>Пользователь ' + last.u + '</b> ' + what + '.<br>Состояние: ' + stLine;
+    var fired = null;
+    r.trace.forEach(function (t) {
+      var d = document.createElement('div'); d.className = 'tr ' + t.status;
+      var ic = { fired: '✓', fail: '✗', skip: '·' }[t.status];
+      var line;
+      if (t.status === 'fired') line = 'сработал: все фильтры прошли';
+      else if (t.status === 'fail') line = 'не подошёл: ' + esc(t.why);
+      else line = 'до него дело не дошло';
+      d.innerHTML = '<span class="ic">' + ic + '</span><div class="body"><code>' + t.name + '</code>' +
+        (t.warn ? '<span class="badge">ловит неверный ввод</span>' : '') +
+        '<div class="fl">' + t.filters.map(esc).join(', ') + '</div><div class="why">' + line + '</div></div>';
+      el.appendChild(d); if (t.status === 'fired') fired = d;
+    });
+    if (fired) el.scrollTop = Math.max(0, fired.offsetTop - 40); else el.scrollTop = el.scrollHeight;
+    // caption
+    var h = r.handler, txt;
+    if (!h) txt = 'Ни один из хэндлеров нажатий не подошёл: кнопка осталась от прошлого шага, а состояние пользователя уже другое. Бот ничего не ответил.';
+    else {
+      var rowT = r.trace.filter(function (t) { return t.status === 'fired'; })[0];
+      txt = 'Сообщение получил <b>' + h + '</b>' + (rowT.warn ? ' (обработчик неверного ввода для этого состояния)' : '') + '. ' +
+        (r.after.state !== r.before.state ? 'Он перевёл пользователя в <code>' + esc(stName(r.after.state)) + '</code>.' : 'Состояние не изменилось.');
+    }
+    var other = null;
+    if (last.upd.text !== undefined) {
+      for (var i = history.length - 2; i >= 0; i--) {
+        var hi = history[i];
+        if (hi.u !== last.u && hi.upd.text === last.upd.text) { other = hi; break; }
+      }
+    }
+    if (other) {
+      if (other.res.handler !== h) txt += '<br><b>Тот же текст «' + esc(last.upd.text) + '» от Пользователя ' + other.u + ' ушёл в другой хэндлер — <code>' + other.res.handler + '</code>, потому что его состояние было <code>' + esc(stName(other.res.before.state)) + '</code>.</b>';
+      else txt += '<br>Тот же текст от Пользователя ' + other.u + ' попал в тот же хэндлер.';
+    }
+    cap.innerHTML = txt;
+  }
+
+  function renderStore() {
+    var el = $('store'), snap = M.snapshot(world);
+    el.innerHTML = '';
+    if (!snap.length) { el.innerHTML = '<div class="store-empty">Пока пусто: хранилище создаёт запись пользователя, когда до него доходит первое сообщение.</div>'; return; }
+    snap.forEach(function (e) {
+      var d = document.createElement('div'); d.className = 'row k' + e.user + (last && last.u === e.user ? ' hit' : '');
+      d.innerHTML = '<div><span class="lab">ключ: </span><code>StorageKey(bot_id=' + e.key.bot_id + ', chat_id=' + e.key.chat_id + ', user_id=' + e.key.user_id + ', …)</code></div>' +
+        '<div><span class="lab">состояние: </span><code>' + esc(stName(e.state)) + '</code></div>' +
+        '<div><span class="lab">данные: </span><code>' + esc(py(e.data)) + '</code></div>';
+      el.appendChild(d);
+    });
+  }
+
+  function renderScenario() {
+    var b = $('step');
+    b.disabled = idx >= SCEN.length;
+    b.textContent = idx >= SCEN.length ? 'Сценарий закончен' : 'Шаг сценария (' + (idx + 1) + ' из ' + SCEN.length + ')';
+    var s = idx > 0 ? SCEN[idx - 1] : null;
+    $('say').innerHTML = s ? '<b>Шаг ' + idx + ':</b> ' + esc(s.say) : 'Сценарий покажет главное: одно и то же «25» от двух пользователей. Жмите «Шаг сценария» или нажимайте кнопки в чатах сами.';
+  }
+
+  function renderAll() { renderChat(1); renderChat(2); renderTrace(); renderStore(); renderScenario(); }
+
+  $('step').addEventListener('click', function () {
+    if (idx >= SCEN.length) return;
+    if (idx === 0 && history.length) { var keep = idx; reset(); idx = keep; }
+    var s = SCEN[idx]; idx++;
+    sendText(s.u, s.text);
+  });
+  $('reset').addEventListener('click', reset);
+
+  build(); reset();
+  window.__fsmTest = { sendText: sendText, reset: reset };
+})();
+</script>
+</body>
+</html>

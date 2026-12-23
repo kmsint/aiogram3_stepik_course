@@ -54,3 +54,7 @@ pip install -r requirements.txt  # для db_echo_bot и bot_template_simple с�
 pip install -r requirements.txt -r db_echo_bot/requirements.txt -r bot_template_simple/requirements.txt pytest
 python3 -m pytest smoke_tests
 ```
+
+## Interactive demos
+
+`demos/<slug>/index.html` are self-contained interactive demos embedded in the Stepik course. GitHub Pages serves them at https://kmsint.github.io/aiogram3_stepik_course/demos/<slug>/.
