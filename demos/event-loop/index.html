@@ -1,0 +1,695 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Кто держит цикл событий</title>
+<style>
+  :root { --fg:#1f2430; --muted:#6b7280; --accent:#2563eb; --bad:#dc2626; --ok:#16a34a; --bg:#ffffff; --panel:#f5f7fb; --labw:104px; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin:0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--fg); background:var(--bg); }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 12px; }
+  h1 { font-size: 18px; margin: 0 0 8px; }
+  .controls { display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px 16px; background: var(--panel); padding: 10px 12px; border-radius: 8px; }
+  label { display:block; font-size: 14px; }
+  label b { display:inline-block; min-width: 2.2em; font-variant-numeric: tabular-nums; }
+  select, input[type=range] { width: 100%; font: inherit; }
+  input:disabled { opacity: .45; }
+  .buttons { display:flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; align-items:center; }
+  button { font: inherit; padding: 8px 12px; border: 1px solid var(--accent); background: #fff; color: var(--accent); border-radius: 6px; cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; min-width: 7.2em; }
+  button:disabled { opacity: .45; cursor: default; }
+  .buttons label { display:flex; align-items:center; gap:6px; margin-left:auto; }
+  .buttons select { width:auto; }
+
+  .two { display:grid; grid-template-columns: minmax(0,1fr); gap: 10px; }
+  .two > div { min-width: 0; }
+  @media (min-width: 700px) { .two { grid-template-columns: minmax(0,1fr) minmax(0,1fr); } }
+  .box-title { font-size: 12px; color: var(--muted); margin: 0 0 3px; text-transform: none; }
+  .code { margin: 0; background: #0f172a; color: #e2e8f0; border-radius: 8px; padding: 6px 0; font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", monospace; height: 14.2em; overflow: auto; }
+  .cl { white-space: pre; padding: 0 8px; border-left: 3px solid transparent; min-height: 1.5em; }
+  .cl.on { background: #1e3a8a; border-left-color: #fbbf24; color: #fff; }
+  .console { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 6px 0; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", monospace; height: 14.2em; overflow-y: auto; overflow-x: hidden; }
+  .ln { display:flex; justify-content: space-between; gap: 8px; padding: 0 10px; }
+  .ln span { min-width: 0; overflow-wrap: anywhere; }
+  .ln i { font-style: normal; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .ln.new { background: #fef9c3; }
+
+  .stage { margin-top: 10px; border: 1px solid #e5e7eb; border-radius: 8px; padding: 8px 8px 6px; }
+  .stats { display:grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px; }
+  .stat { background: var(--panel); border-radius: 6px; padding: 4px 8px; font-size: 12px; color: var(--muted); }
+  .stat b { display:block; font-size: 17px; color: var(--fg); font-variant-numeric: tabular-nums; font-weight: 600; }
+  .stat.red b { color: var(--bad); }
+  .stat.done b { color: var(--ok); }
+  .holder { font-size: 13px; min-height: 2.9em; margin: 0 0 6px; }
+  .holder.locked { color: var(--bad); font-weight: 600; }
+  .tl { display:grid; grid-template-columns: var(--labw) 1fr; }
+  .labels, .tracks { height: 264px; position: relative; }
+  .lab { height: var(--rowh); line-height: var(--rowh); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 4px; }
+  .lab.loop { font-weight: 600; }
+  .trow { position:absolute; left:0; right:0; height: var(--rowh); border-bottom: 1px solid #eef0f4; }
+  .trow.loop { background: #fafbfe; }
+  .grid { position:absolute; top:0; bottom:0; width:1px; background:#eef0f4; }
+  .ph { position:absolute; top:0; bottom:0; width:2px; margin-left:-1px; background:#111827; z-index:5; pointer-events:none; }
+  .seg { position:absolute; top:3px; bottom:3px; border-radius:3px; overflow:hidden; font-size:11px; line-height:1; display:flex; align-items:center; padding:0 4px; white-space:nowrap; }
+  .seg.cpu { background: var(--accent); min-width:4px; padding:0; margin-left:-2px; z-index:3; }
+  .seg.wait { background:#dbeafe; border:1px dashed var(--accent); color:#1e40af; }
+  .seg.block { background: var(--bad); color:#fff; z-index:2; }
+  .seg.ready { background: repeating-linear-gradient(45deg,#fde68a,#fde68a 4px,#fef3c7 4px,#fef3c7 8px); border:1px solid #d97706; color:#92400e; }
+  .seg.idle { background:#eef0f4; color:var(--muted); border:1px dashed #cbd5e1; }
+  .mark { position:absolute; top:1px; width:0; height:0; margin-left:-5px; border-left:5px solid transparent; border-right:5px solid transparent; border-top:8px solid #111827; z-index:4; }
+  .axis { position:relative; height: 18px; font-size: 11px; color: var(--muted); }
+  .axis span { position:absolute; top:2px; transform: translateX(-50%); font-variant-numeric: tabular-nums; }
+  .axis span.first { transform: none; }
+  .axis span.last { transform: translateX(-100%); }
+  .axlab { font-size: 11px; color: var(--muted); padding-top: 2px; }
+  .legend { display:flex; flex-wrap:wrap; gap: 4px 14px; font-size: 12px; margin-top: 4px; color: var(--muted); }
+  .legend span { display:inline-flex; align-items:center; gap:4px; }
+  .legend i { display:inline-block; width: 16px; height: 10px; border-radius:2px; }
+  .legend i.cpu { background: var(--accent); width: 5px; }
+  .legend i.wait { background:#dbeafe; border:1px dashed var(--accent); }
+  .legend i.block { background: var(--bad); }
+  .legend i.ready { background: repeating-linear-gradient(45deg,#fde68a,#fde68a 3px,#fef3c7 3px,#fef3c7 6px); border:1px solid #d97706; }
+  .legend i.idle { background:#eef0f4; border:1px dashed #cbd5e1; }
+  .legend i.mark { position:static; margin:0; width:0; height:0; border-radius:0; border-top-width:8px; }
+  .caption { color: var(--fg); font-size: 14px; margin-top: 8px; min-height: 8.6em; }
+  @media (min-width: 700px) { :root { --labw: 128px; } .caption { min-height: 4.4em; } .holder { min-height: 1.5em; } }
+  .extra { min-height: 9.6em; margin-top: 4px; }
+  table { border-collapse: collapse; width: 100%; table-layout: fixed; font-size: 13px; }
+  th, td { text-align: right; padding: 4px 6px; border-bottom: 1px solid #e5e7eb; font-variant-numeric: tabular-nums; vertical-align: top; }
+  th:first-child, td:first-child { text-align: left; width: 34%; }
+  th { font-weight: 600; color: var(--muted); font-size: 12px; }
+  table.cmp th:first-child, table.cmp td:first-child { width: auto; }
+  table.cmp th:last-child, table.cmp td:last-child { width: 5.5em; }
+  tr.cur td { background: #eff6ff; font-weight: 600; }
+  .note { color: var(--muted); font-size: 12px; margin: 4px 0 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Кто держит цикл событий</h1>
+  <div class="controls">
+    <label>Сценарий <select id="scn"></select></label>
+    <label>Сообщений n: <b id="nv">3</b><input id="n" type="range" min="1" max="10" step="1" value="3"></label>
+  </div>
+  <div class="buttons">
+    <button id="run" class="primary">Запустить</button>
+    <button id="step">Шаг</button>
+    <button id="reset">Сначала</button>
+    <label>Скорость <select id="speed"><option value="1">медленно</option><option value="2" selected>обычно</option><option value="5">быстро</option></select></label>
+  </div>
+
+  <div class="two">
+    <div><p class="box-title">Код сценария (текущая строка подсвечена)</p><div class="code" id="code" role="region" aria-label="Код сценария" tabindex="0"></div></div>
+    <div><p class="box-title">Консоль: что печатает программа</p><div class="console" id="con" role="log" aria-label="Вывод программы" tabindex="0"></div></div>
+  </div>
+
+  <div class="stage">
+    <div class="stats">
+      <div class="stat" id="st-t">Время<b>0.00 с</b></div>
+      <div class="stat" id="st-i">Цикл свободен<b>0.00 с</b></div>
+      <div class="stat" id="st-b">Цикл заперт<b>0.00 с</b></div>
+    </div>
+    <p class="holder" id="holder"></p>
+    <div class="tl">
+      <div class="labels" id="labels"></div>
+      <div>
+        <div class="tracks" id="tracks"></div>
+        <div class="axis" id="axis"></div>
+      </div>
+      <div class="axlab">время, с</div><div></div>
+    </div>
+    <div class="legend" id="legend"></div>
+  </div>
+  <div class="caption" id="cap"></div>
+  <div class="extra" id="extra"></div>
+</div>
+
+<script>
+/*MODEL-START*/
+var EPS = 1e-9;
+function r3(x) { return Math.round(x * 1000) / 1000; }
+var SCENARIOS = [
+  { id: 'seq',       title: 'await в цикле' },
+  { id: 'gather',    title: 'asyncio.gather' },
+  { id: 'block',     title: 'time.sleep внутри async def' },
+  { id: 'bot_async', title: 'Бот: асинхронный клиент ИИ' },
+  { id: 'bot_sync',  title: 'Бот: синхронный клиент ИИ' }
+];
+var USER_OFFSETS = [0, 0.3, 0.6];
+var MODEL_REPLY = 2;
+
+function isBot(id) { return id === 'bot_async' || id === 'bot_sync'; }
+
+// Scenario spec: rows, tasks (generators), code lines, axis length.
+// Generator ops: {op:'sleep'|'block', d, key, label}, {op:'gather', ids, key}; c.out(text,key) prints, c.spawn(ids) schedules tasks.
+function makeSpec(id, n) {
+  var sp = { rows: [{ id: 'loop', label: 'Цикл событий' }], tasks: {}, boot: [], axis: n, code: [], order: [] };
+  var i, k;
+  function mailCode(blocking) {
+    return [
+      { t: 'async def send_mail(num):' },
+      { t: "    print(f'Улетело сообщение {num}')", k: 'p1' },
+      blocking ? { t: '    time.sleep(1)   # не await!', k: 'sl' }
+               : { t: '    await asyncio.sleep(1)', k: 'sl' },
+      { t: "    print(f'Сообщение {num} доставлено')", k: 'p2' },
+      { t: '' }
+    ];
+  }
+  if (id === 'seq') {
+    sp.rows.push({ id: 'main', label: 'main' });
+    sp.tasks.main = { name: 'main', gen: function* (c) {
+      for (var j = 0; j < n; j++) {
+        c.out('Улетело сообщение ' + j, 'p1');
+        yield { op: 'sleep', d: 1, key: 'sl', label: 'send_mail(' + j + '): ждёт сеть' };
+        c.out('Сообщение ' + j + ' доставлено', 'p2');
+      }
+    } };
+    sp.boot.push({ task: 'main', when: 0, ready: true });
+    sp.code = mailCode(false).concat([
+      { t: 'async def main():' },
+      { t: '    for i in range(' + n + '):', k: 'loop' },
+      { t: '        await send_mail(i)', k: 'sl' }
+    ]);
+  } else if (id === 'gather' || id === 'block') {
+    var blocking = id === 'block';
+    sp.rows.push({ id: 'main', label: 'main' });
+    var ids = [];
+    for (i = 0; i < n; i++) ids.push('m' + i);
+    sp.tasks.main = { name: 'main', gen: function* (c) {
+      c.spawn(ids);
+      yield { op: 'gather', ids: ids, key: 'g' };
+    } };
+    ids.forEach(function (tid, idx) {
+      sp.rows.push({ id: tid, label: 'send_mail(' + idx + ')' });
+      sp.tasks[tid] = { name: 'send_mail(' + idx + ')', gen: function* (c) {
+        c.out('Улетело сообщение ' + idx, 'p1');
+        yield blocking ? { op: 'block', d: 1, key: 'sl', label: 'time.sleep(1): цикл заперт' }
+                       : { op: 'sleep', d: 1, key: 'sl', label: 'ждёт сеть' };
+        c.out('Сообщение ' + idx + ' доставлено', 'p2');
+      } };
+    });
+    sp.boot.push({ task: 'main', when: 0, ready: true });
+    sp.code = mailCode(blocking).concat([
+      { t: 'async def main():' },
+      { t: '    tasks = [send_mail(i) for i in range(' + n + ')]', k: 'mk' },
+      { t: '    await asyncio.gather(*tasks)', k: 'g' }
+    ]);
+  } else {
+    var blockingBot = id === 'bot_sync';
+    sp.axis = 6;
+    sp.axisFixed = true;
+    for (k = 1; k <= 3; k++) (function (u) {
+      var tid = 'u' + u;
+      sp.rows.push({ id: tid, label: 'Пользователь ' + u, arrival: USER_OFFSETS[u - 1] });
+      sp.tasks[tid] = { name: 'Пользователь ' + u, user: u, gen: function* (c) {
+        c.out('Пользователь ' + u + ': запрос', 'p1');
+        yield blockingBot ? { op: 'block', d: MODEL_REPLY, key: 'sl', label: 'time.sleep(2): цикл заперт' }
+                          : { op: 'sleep', d: MODEL_REPLY, key: 'sl', label: 'ждёт ответ модели' };
+        c.out('Пользователь ' + u + ': ответ', 'p2');
+      } };
+      sp.boot.push({ task: tid, when: USER_OFFSETS[u - 1], ready: false });
+    })(k);
+    sp.code = [
+      { t: '# пишут боту в 0 с, 0.3 с и 0.6 с' },
+      { t: 'async def handler(user):', k: 'h' },
+      { t: "    print(f'Пользователь {user}: запрос')", k: 'p1' },
+      blockingBot ? { t: '    time.sleep(2)   # синхронный клиент', k: 'sl' }
+                  : { t: '    await asyncio.sleep(2)   # await client...', k: 'sl' },
+      { t: "    print(f'Пользователь {user}: ответ')", k: 'p2' }
+    ];
+  }
+  return sp;
+}
+
+function simulate(id, n) {
+  var sp = makeSpec(id, n);
+  var t = 0, seq = 0;
+  var chunks = [], segs = [], prints = [];
+  var tasks = {}, ready = [], timers = [];
+  var loopFree = 0, loopFreeStep = 0;
+  var lastLoopTick = null;
+
+  function countLE(a) { var c = 0; chunks.forEach(function (ch) { if (ch.t <= a + EPS) c++; }); return c; }
+  function addReady(task, readyAt, regCount) {
+    task.readyAt = readyAt; task.regCount = regCount; ready.push(task);
+  }
+  Object.keys(sp.tasks).forEach(function (tid) {
+    tasks[tid] = { id: tid, name: sp.tasks[tid].name, user: sp.tasks[tid].user, spec: sp.tasks[tid], started: false, done: false, it: null, resumeKind: null };
+  });
+  sp.boot.forEach(function (b) {
+    if (b.ready) addReady(tasks[b.task], 0, 0);
+    else timers.push({ when: b.when, seq: seq++, task: tasks[b.task], arrival: true });
+  });
+
+  function pushSeg(s) { segs.push(s); return s; }
+
+  function runTurn(task) {
+    if (t - loopFree > EPS) pushSeg({ row: 'loop', kind: 'idle', a: loopFree, b: t, startStep: loopFreeStep, label: 'свободен' });
+    if (t - task.readyAt > EPS) {
+      pushSeg({ row: task.id, kind: 'ready', a: task.readyAt, b: t, startStep: Math.min(task.regCount, countLE(task.readyAt)), label: 'ждёт цикл' });
+    }
+    var resumeKind = task.resumeKind; // 'arrival' | 'timer' | 'gather' | null (first run of main)
+    var first = !task.started;
+    task.started = true;
+    if (!task.it) {
+      task.it = task.spec.gen({
+        out: function (text, key) {
+          prints.push({ t: t, text: text, chunk: chunks.length });
+          task.cur.prints.push({ text: text, t: t }); task.cur.line = key;
+        },
+        spawn: function (ids) {
+          ids.forEach(function (sid) { tasks[sid].resumeKind = 'start'; addReady(tasks[sid], t, chunks.length + 1); });
+          task.cur.spawned = ids.length;
+        }
+      });
+    }
+    var cur = task.cur = newChunk(task, true, first, resumeKind);
+    var idx = cur.idx;
+    pushSeg({ row: task.id, kind: 'cpu', a: t, b: t, startStep: idx + 1 });
+    if (!lastLoopTick || Math.abs(lastLoopTick.a - t) > EPS) {
+      lastLoopTick = pushSeg({ row: 'loop', kind: 'cpu', a: t, b: t, startStep: idx + 1 });
+    }
+    for (;;) {
+      var r = task.it.next();
+      if (r.done) {
+        cur.end = 'finish'; finalize(cur);
+        task.done = true;
+        Object.keys(tasks).forEach(function (wid) {
+          var w = tasks[wid];
+          if (w.waitFor && w.waitFor.indexOf(task.id) >= 0) {
+            w.waitFor = w.waitFor.filter(function (x) { return x !== task.id; });
+            if (!w.waitFor.length) {
+              w.gatherSeg.b = t; w.waitFor = null; w.resumeKind = 'gather';
+              addReady(w, t, chunks.length);
+            }
+          }
+        });
+        break;
+      }
+      var op = r.value;
+      cur.line = op.key; cur.d = op.d; cur.label = op.label;
+      if (op.op === 'sleep') {
+        cur.end = 'sleep'; finalize(cur);
+        pushSeg({ row: task.id, kind: 'wait', a: t, b: r3(t + op.d), startStep: cur.idx + 1, label: op.label });
+        task.resumeKind = 'timer';
+        timers.push({ when: r3(t + op.d), seq: seq++, task: task });
+        break;
+      }
+      if (op.op === 'gather') {
+        cur.end = 'gather'; finalize(cur);
+        task.waitFor = op.ids.slice();
+        task.gatherSeg = pushSeg({ row: task.id, kind: 'wait', a: t, b: null, startStep: cur.idx + 1, label: 'await gather: ждёт все задачи' });
+        break;
+      }
+      if (op.op === 'block') {
+        cur.end = 'block'; finalize(cur);
+        var b = r3(t + op.d);
+        pushSeg({ row: task.id, kind: 'block', a: t, b: b, startStep: cur.idx + 1, label: op.label });
+        pushSeg({ row: 'loop', kind: 'block', a: t, b: b, startStep: cur.idx + 1, label: 'занят: ' + task.name });
+        t = b;
+        cur = task.cur = newChunk(task, false, false, 'block');
+        lastLoopTick = null;
+      }
+    }
+    loopFree = t; loopFreeStep = chunks.length;
+    function finalize(ch) {
+      ch.othersReady = ready.length > 0 || timers.some(function (tm) { return tm.when <= t + EPS; });
+      chunks.push(ch);
+    }
+  }
+  function newChunk(task, enter, first, resumeKind) {
+    return { idx: chunks.length, t: t, task: task.id, name: task.name, user: task.user, enter: enter, first: first, resumeKind: resumeKind, prints: [], end: null, d: 0, line: null, spawned: 0 };
+  }
+
+  for (;;) {
+    timers.sort(function (x, y) { return x.when - y.when || x.seq - y.seq; });
+    if (!ready.length) {
+      if (!timers.length) break;
+      t = Math.max(t, timers[0].when);
+    }
+    while (timers.length && timers[0].when <= t + EPS) {
+      var tm = timers.shift();
+      if (tm.arrival) tm.task.resumeKind = 'arrival';
+      addReady(tm.task, tm.when, chunks.length);
+    }
+    var batch = ready; ready = [];
+    for (var bi = 0; bi < batch.length; bi++) runTurn(batch[bi]);
+  }
+
+  var total = chunks.length ? chunks[chunks.length - 1].t : 0;
+  var idle = 0, locked = 0;
+  segs.forEach(function (s) {
+    if (s.row !== 'loop') return;
+    if (s.kind === 'idle') idle += s.b - s.a;
+    if (s.kind === 'block') locked += s.b - s.a;
+  });
+  var users = [];
+  sp.rows.forEach(function (row) {
+    if (row.arrival === undefined) return;
+    var cs = chunks.filter(function (c) { return c.task === row.id; });
+    users.push({ id: row.id, label: row.label, arrival: row.arrival, startChunk: cs[0].idx, startT: cs[0].t, endChunk: cs[cs.length - 1].idx, endT: cs[cs.length - 1].t });
+  });
+  return { id: id, n: n, sp: sp, chunks: chunks, segs: segs, prints: prints, total: r3(total), idle: idle, locked: locked, users: users,
+           finalLine: isBot(id) ? null : 'Время выполнения программы: ' + total.toFixed(1) + ' с' };
+}
+/*MODEL-END*/
+
+var $ = function (s) { return document.getElementById(s); };
+var sim, scn = 'seq', n = 3;
+var tcur = 0, stepIdx = 0, playing = false, lastFrame = 0, lastReveal = 0, revealedAt = -1e9, started = false;
+var BURST_MS = 170;
+var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+var els = { segs: [], marks: [], rows: {}, ph: null, grid: [] };
+
+function fmt(x) { return x.toFixed(1); }
+function fmt2(x) { return x.toFixed(2); }
+
+function buildSelect() {
+  var sel = $('scn');
+  SCENARIOS.forEach(function (s, i) {
+    var o = document.createElement('option');
+    o.value = s.id; o.textContent = (i + 1) + '. ' + s.title;
+    sel.appendChild(o);
+  });
+}
+
+function buildLegend() {
+  var bot = isBot(scn);
+  var items = [
+    ['cpu', 'выполняется (микросекунды, на схеме растянуты)'],
+    ['wait', bot ? 'ждёт ответ по сети (await)' : 'ждёт сеть (await)'],
+    ['block', 'держит цикл (блокирующий вызов)'],
+    ['ready', 'готова, но цикл занят'],
+    ['idle', 'цикл свободен']
+  ];
+  var html = items.map(function (it) { return '<span><i class="' + it[0] + '"></i>' + it[1] + '</span>'; }).join('');
+  if (bot) html += '<span><i class="mark"></i>пользователь отправил сообщение</span>';
+  $('legend').innerHTML = html;
+}
+
+function buildCode() {
+  var box = $('code');
+  box.innerHTML = '';
+  sim.sp.code.forEach(function (l, i) {
+    var d = document.createElement('div');
+    d.className = 'cl';
+    d.textContent = l.t === '' ? ' ' : l.t;
+    d.dataset.k = l.k || '';
+    box.appendChild(d);
+  });
+}
+
+function buildTimeline() {
+  var rows = sim.sp.rows;
+  var rowh = Math.max(18, Math.min(56, Math.floor(264 / rows.length)));
+  document.documentElement.style.setProperty('--rowh', rowh + 'px');
+  var labels = $('labels'), tracks = $('tracks');
+  labels.innerHTML = ''; tracks.innerHTML = '';
+  els.segs = []; els.marks = []; els.rows = {};
+  var axis = sim.sp.axis;
+  var step = axis <= 3 ? 0.5 : 1;
+  var axisEl = $('axis'); axisEl.innerHTML = '';
+  for (var v = 0; v <= axis + 1e-9; v += step) {
+    var g = document.createElement('div');
+    g.className = 'grid'; g.style.left = (v / axis * 100) + '%';
+    tracks.appendChild(g);
+    var sp = document.createElement('span');
+    sp.textContent = (step < 1 ? v.toFixed(1) : String(Math.round(v)));
+    sp.style.left = (v / axis * 100) + '%';
+    if (v === 0) sp.className = 'first';
+    else if (v + step > axis + 1e-9) sp.className = 'last';
+    axisEl.appendChild(sp);
+  }
+  rows.forEach(function (r, i) {
+    var lab = document.createElement('div');
+    lab.className = 'lab' + (r.id === 'loop' ? ' loop' : '');
+    lab.textContent = r.label; lab.title = r.label;
+    lab.style.position = 'absolute'; lab.style.top = (i * rowh) + 'px'; lab.style.left = 0; lab.style.right = 0;
+    labels.appendChild(lab);
+    var tr = document.createElement('div');
+    tr.className = 'trow' + (r.id === 'loop' ? ' loop' : '');
+    tr.style.top = (i * rowh) + 'px';
+    tracks.appendChild(tr);
+    els.rows[r.id] = tr;
+    if (r.arrival !== undefined) {
+      var m = document.createElement('div');
+      m.className = 'mark'; m.title = 'сообщение отправлено в ' + fmt(r.arrival) + ' с';
+      m.style.left = (r.arrival / axis * 100) + '%';
+      m.style.display = 'none';
+      tr.appendChild(m);
+      els.marks.push({ el: m, a: r.arrival });
+    }
+  });
+  sim.segs.forEach(function (s) {
+    var el = document.createElement('div');
+    el.className = 'seg ' + s.kind;
+    if (s.label && s.kind !== 'cpu') el.textContent = s.label;
+    el.title = s.kind === 'cpu' ? 'выполняется в ' + fmt(s.a) + ' с' : (s.label || '');
+    el.style.display = 'none';
+    els.rows[s.row].appendChild(el);
+    els.segs.push({ s: s, el: el });
+  });
+  var ph = document.createElement('div');
+  ph.className = 'ph'; tracks.appendChild(ph); els.ph = ph;
+}
+
+function chunkCaption(c) {
+  var parts = [];
+  var bot = isBot(scn);
+  if (c.enter) {
+    if (c.first) {
+      if (c.task === 'main') parts.push(scn === 'seq' ? 'asyncio.run запускает main: цикл событий отдаёт ей управление.' : 'asyncio.run запускает main.');
+      else if (c.resumeKind === 'start') parts.push('Цикл запускает задачу ' + c.name + '.');
+      else parts.push('Пришло сообщение, цикл запускает хэндлер для «' + c.name + '».');
+    } else if (c.resumeKind === 'gather') {
+      parts.push('Все задачи завершились: цикл возвращается в main.');
+    } else {
+      parts.push('Ожидание закончилось: цикл возвращается в «' + c.name + '».');
+    }
+  } else {
+    parts.push((bot ? 'Блокирующий вызов закончился' : 'time.sleep закончился') + ': «' + c.name + '» идёт дальше.');
+  }
+  if (c.end === 'sleep') {
+    if (scn === 'seq') parts.push('Дошла до await и отдала цикл. Сеть ответит через ' + c.d + ' с, цикл свободен, но запускать ему нечего: других задач нет, main сама ждёт этот await.');
+    else if (bot) parts.push('Дошёл до await: модель думает ' + c.d + ' с, а цикл свободен' + (c.othersReady ? ' и сразу берёт другого пользователя.' : ' для других пользователей.'));
+    else parts.push('Дошла до await и отдала цикл на ' + c.d + ' с. ' + (c.othersReady ? 'Цикл сразу берёт следующую готовую задачу.' : 'Готовых задач больше нет: все ждут сеть одновременно.'));
+  } else if (c.end === 'block') {
+    if (bot) parts.push('Синхронный вызов: цикл заперт на ' + c.d + ' с. Пока он ждёт, бот не отвечает никому и даже не видит новых сообщений.');
+    else parts.push('time.sleep(' + c.d + ') — это не await! Цикл заперт на ' + c.d + ' с, остальные задачи не могут сдвинуться.');
+  } else if (c.end === 'gather') {
+    parts.push('Создала ' + c.spawned + ' задач и дошла до await gather: теперь ждёт, пока завершатся все.');
+  } else if (c.end === 'finish') {
+    if (bot) parts.push('Ответ ушёл пользователю, хэндлер завершён.');
+    else if (c.task === 'main') parts.push('main завершилась.');
+    else parts.push('Задача завершена.');
+  }
+  return parts.join(' ');
+}
+
+function summary() {
+  var u = sim.users;
+  if (scn === 'seq') return 'Итого ' + fmt(sim.total) + ' с. Цикл почти всё время свободен, но работы у него нет: единственная задача main сама ждёт каждый await.';
+  if (scn === 'gather') return 'Итого ' + fmt(sim.total) + ' с. Все ожидания идут одновременно: пока одна задача ждёт сеть, цикл успел запустить остальные.';
+  if (scn === 'block') return 'Итого ' + fmt(sim.total) + ' с, как при await в цикле. time.sleep не отдаёт цикл, поэтому ожидания не накладываются друг на друга.';
+  var ans = u.map(function (x) { return fmt(x.endT); });
+  var wait3 = fmt(u[2].endT - u[2].arrival);
+  if (scn === 'bot_async') return 'Ответы пришли в ' + ans[0] + ', ' + ans[1] + ' и ' + ans[2] + ' с. Пользователь 3 ждал всего ' + wait3 + ' с: три хэндлера ждут модель одновременно.';
+  return 'Ответы пришли в ' + ans[0] + ', ' + ans[1] + ' и ' + ans[2] + ' с. Пользователь 3 ждал ' + wait3 + ' с: пока цикл заперт, чужие сообщения стоят в очереди.';
+}
+
+function initialCaption() {
+  if (scn === 'seq') return 'Одна задача main: на каждой итерации она ждёт (await) конца send_mail и только потом идёт дальше. Нажмите «Запустить» или «Шаг».';
+  if (scn === 'gather') return 'main создаёт задачи для всех сообщений и ждёт их разом. Нажмите «Запустить» или «Шаг».';
+  if (scn === 'block') return 'Всё как в gather, только внутри send_mail стоит time.sleep(1) вместо await asyncio.sleep(1). Нажмите «Запустить» или «Шаг».';
+  if (scn === 'bot_async') return 'Три пользователя пишут боту с разницей в 0.3 с. Хэндлер ждёт ответ модели 2 с через await. Нажмите «Запустить» или «Шаг».';
+  return 'Те же три пользователя, но хэндлер вызывает синхронного клиента: ответ модели 2 с, и это блокирующий вызов. Нажмите «Запустить» или «Шаг».';
+}
+
+function holderState() {
+  if (stepIdx === 0) return { text: 'Цикл ещё не запущен.', locked: false };
+  var c = sim.chunks[stepIdx - 1];
+  if (c.end === 'block' && tcur < c.t + c.d - EPS) return { text: 'Цикл заперт: «' + c.name + '» держит его блокирующим вызовом. Остальные ждут.', locked: true };
+  if (stepIdx >= sim.chunks.length && tcur >= sim.total - EPS) return { text: 'Программа завершена.', locked: false };
+  var recent = (performance.now() - revealedAt) < 500 || (!playing && tcur - c.t < EPS);
+  if (recent) return { text: 'Цикл сейчас выполняет «' + c.name + '».', locked: false };
+  return { text: 'Цикл свободен: ждёт, пока что-нибудь завершится.', locked: false };
+}
+
+function render() {
+  var axis = sim.sp.axis;
+  // segments
+  els.segs.forEach(function (o) {
+    var s = o.s;
+    var vis = stepIdx >= s.startStep && tcur >= s.a - EPS;
+    if (!vis) { o.el.style.display = 'none'; return; }
+    var end = Math.min(s.b, tcur);
+    o.el.style.display = '';
+    o.el.style.left = (s.a / axis * 100) + '%';
+    if (s.kind !== 'cpu') o.el.style.width = Math.max(0, (end - s.a) / axis * 100) + '%';
+  });
+  els.marks.forEach(function (m) { m.el.style.display = (started && tcur >= m.a - EPS) ? '' : 'none'; });
+  els.ph.style.left = (tcur / axis * 100) + '%';
+  els.ph.style.display = started ? '' : 'none';
+  // stats
+  var idle = 0, locked = 0;
+  sim.segs.forEach(function (s) {
+    if (s.row !== 'loop' || (s.kind !== 'idle' && s.kind !== 'block')) return;
+    if (stepIdx < s.startStep || tcur < s.a) return;
+    var e = Math.min(s.b, tcur);
+    if (s.kind === 'idle') idle += e - s.a; else locked += e - s.a;
+  });
+  var finished = stepIdx >= sim.chunks.length;
+  $('st-t').className = 'stat' + (finished ? ' done' : '');
+  $('st-t').innerHTML = (finished ? 'Итого' : 'Время') + '<b>' + fmt2(tcur) + ' с</b>';
+  $('st-i').innerHTML = 'Цикл свободен<b>' + fmt2(idle) + ' с</b>';
+  $('st-b').className = 'stat' + (locked > 0 ? ' red' : '');
+  $('st-b').innerHTML = 'Цикл заперт<b>' + fmt2(locked) + ' с</b>';
+  var h = holderState();
+  $('holder').textContent = h.text; $('holder').className = 'holder' + (h.locked ? ' locked' : '');
+  // code highlight
+  var line = stepIdx > 0 ? sim.chunks[stepIdx - 1].line : null;
+  var lines = $('code').children;
+  for (var i = 0; i < lines.length; i++) lines[i].classList.toggle('on', !!line && lines[i].dataset.k === line);
+  renderUsers();
+}
+
+var shownLines = -1;
+function renderConsole(animate) {
+  var total = 0;
+  var box = $('con');
+  var lines = [];
+  for (var i = 0; i < stepIdx; i++) sim.chunks[i].prints.forEach(function (p) { lines.push(p); });
+  var finished = stepIdx >= sim.chunks.length;
+  if (finished && sim.finalLine) lines.push({ text: sim.finalLine, t: sim.total });
+  if (lines.length === shownLines) return;
+  box.innerHTML = '';
+  lines.forEach(function (p, i) {
+    var d = document.createElement('div');
+    d.className = 'ln' + (i === lines.length - 1 && animate ? ' new' : '');
+    var a = document.createElement('span'); a.textContent = p.text;
+    var b = document.createElement('i'); b.textContent = fmt(p.t) + ' с';
+    d.appendChild(a); d.appendChild(b); box.appendChild(d);
+  });
+  box.scrollTop = box.scrollHeight;
+  shownLines = lines.length;
+}
+
+function renderCaption() {
+  var cap = $('cap');
+  if (stepIdx === 0) { cap.textContent = initialCaption(); return; }
+  if (stepIdx >= sim.chunks.length) { cap.textContent = summary(); return; }
+  cap.textContent = chunkCaption(sim.chunks[stepIdx - 1]);
+}
+
+var extraKey = '';
+function renderUsers() {
+  var box = $('extra');
+  if (!isBot(scn)) {
+    var key = 'cmp' + n + ':' + scn;
+    if (extraKey !== key) {
+      extraKey = key;
+      var rows = ['seq', 'gather', 'block'].map(function (id, i) {
+        var r = simulate(id, n);
+        var code = ['await send_mail(i) в цикле', 'asyncio.gather(*tasks)', 'gather + time.sleep(1)'][i];
+        return '<tr class="' + (id === scn ? 'cur' : '') + '"><td>' + code + '</td><td>' + fmt(r.total) + ' с</td></tr>';
+      }).join('');
+      box.innerHTML = '<table class="cmp"><tr><th style="text-align:left">Те же ' + n + ' сообщ. тремя способами</th><th>итого</th></tr>' + rows + '</table><p class="note">Время считает та же модель, что нарисована выше; в реальном запуске к этим числам добавляются сотые доли секунды накладных расходов.</p>';
+    }
+    return;
+  }
+  var key2 = 'usr:' + scn;
+  if (extraKey !== key2) {
+    extraKey = key2;
+    var tr = sim.users.map(function (u) { return '<tr id="r-' + u.id + '"><td>' + u.label + '</td><td></td><td></td><td></td><td></td></tr>'; }).join('');
+    box.innerHTML = '<table><tr><th>&nbsp;</th><th>написал</th><th>бот молчит</th><th>печатает…</th><th>ответ</th></tr>' + tr + '</table><p class="note">Всё в секундах. «Печатает…» — пока работает хэндлер. «Бот молчит» — сообщение уже отправлено, но хэндлер ещё не запущен.</p>';
+  }
+  sim.users.forEach(function (u) {
+    var tds = $('r-' + u.id).children;
+    var sent = started && tcur >= u.arrival - EPS;
+    var begun = stepIdx > u.startChunk;
+    var done = stepIdx > u.endChunk;
+    tds[1].textContent = sent ? fmt(u.arrival) : '—';
+    tds[2].textContent = begun ? fmt(u.startT - u.arrival) : (sent ? 'молчит…' : '—');
+    tds[3].textContent = done ? fmt(u.endT - u.startT) : (begun ? 'идёт…' : '—');
+    tds[4].textContent = done ? fmt(u.endT) : '—';
+  });
+}
+
+function renderAll(animate) { render(); renderConsole(animate); renderCaption(); }
+
+function reveal(now) {
+  var c = sim.chunks[stepIdx];
+  stepIdx++; started = true;
+  tcur = Math.max(tcur, c.t);
+  lastReveal = now; revealedAt = performance.now();
+  renderConsole(true); renderCaption();
+}
+
+function frame(now) {
+  if (!playing) return;
+  var dt = Math.min(0.1, (now - lastFrame) / 1000); lastFrame = now;
+  var speed = parseFloat($('speed').value), rate = speed * 1.5;
+  var next = sim.chunks[stepIdx];
+  if (!next) { stop(); renderAll(false); return; }
+  if (next.t <= tcur + EPS) {
+    if (now - lastReveal >= BURST_MS * 2 / speed) reveal(now);
+  } else {
+    tcur = Math.min(next.t, tcur + dt * rate);
+  }
+  render();
+  if (stepIdx >= sim.chunks.length) { stop(); renderAll(false); return; }
+  requestAnimationFrame(frame);
+}
+
+function stop() { playing = false; $('run').textContent = (stepIdx >= sim.chunks.length) ? 'Ещё раз' : (started ? 'Продолжить' : 'Запустить'); $('step').disabled = stepIdx >= sim.chunks.length; }
+function play() {
+  if (stepIdx >= sim.chunks.length) reset();
+  if (reduceMotion) { stepIdx = sim.chunks.length; tcur = sim.total; started = true; stop(); renderAll(false); return; }
+  playing = true; started = true; $('run').textContent = 'Пауза'; $('step').disabled = true;
+  lastFrame = performance.now(); lastReveal = lastFrame - 1000;
+  requestAnimationFrame(frame);
+}
+
+function reset() {
+  playing = false; tcur = 0; stepIdx = 0; started = false; shownLines = -1; revealedAt = -1e9;
+  $('run').textContent = 'Запустить'; $('step').disabled = false;
+  renderAll(false);
+}
+
+function rebuild() {
+  playing = false;
+  sim = simulate(scn, n);
+  extraKey = '';
+  buildLegend(); buildCode(); buildTimeline();
+  $('n').disabled = isBot(scn);
+  $('nv').textContent = isBot(scn) ? '3' : String(n);
+  tcur = 0; stepIdx = 0; started = false; shownLines = -1; revealedAt = -1e9;
+  $('run').textContent = 'Запустить'; $('step').disabled = false;
+  renderAll(false);
+}
+
+$('scn').addEventListener('change', function () { scn = this.value; rebuild(); });
+$('n').addEventListener('input', function () { n = parseInt(this.value, 10); rebuild(); });
+$('speed').addEventListener('change', function () { /* picked up on next frame */ });
+$('run').addEventListener('click', function () { if (playing) { playing = false; stop(); renderAll(false); } else play(); });
+$('step').addEventListener('click', function () {
+  if (playing) return;
+  if (stepIdx >= sim.chunks.length) return;
+  reveal(performance.now());
+  render(); renderUsers();
+  stop();
+});
+$('reset').addEventListener('click', reset);
+
+buildSelect();
+// ?scenario=bot_async opens the demo on that scenario (lesson 19.1 embeds the bot scenarios).
+(function () {
+  var want = new URLSearchParams(location.search).get('scenario');
+  if (want && SCENARIOS.some(function (s) { return s.id === want; })) { scn = want; $('scn').value = want; }
+})();
+rebuild();
+</script>
+</body>
+</html>
