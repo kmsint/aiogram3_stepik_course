@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Путь апдейта через Dispatcher</title>
+<style>
+  :root { --fg:#1f2430; --muted:#6b7280; --accent:#2563eb; --bad:#dc2626; --ok:#16a34a; --bg:#ffffff; --panel:#f5f7fb; --line:#d9dee8; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin:0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--fg); background:var(--bg); }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 12px; }
+  h1 { font-size: 18px; margin: 0 0 8px; }
+  h2 { font-size: 14px; margin: 0 0 4px; color: var(--muted); font-weight: 600; }
+  code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 12.5px; }
+  button { font: inherit; padding: 7px 12px; border: 1px solid var(--accent); background: #fff; color: var(--accent); border-radius: 6px; cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; }
+  button[aria-pressed=true] { background: var(--accent); color: #fff; }
+  button:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  select { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background:#fff; }
+  .panel { background: var(--panel); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; }
+  .chips, .buttons { display:flex; flex-wrap: wrap; gap: 6px 8px; align-items:center; }
+  .chips button { padding: 6px 10px; }
+  .buttons { margin: 0 0 10px; }
+  .buttons label { margin-left: auto; font-size: 14px; color: var(--muted); }
+  .layout { display: grid; gap: 12px; }
+  @media (min-width: 820px) { .layout { grid-template-columns: 1.1fr 1fr; align-items: start; } }
+
+  /* tree */
+  .tree { border: 1px solid var(--line); border-radius: 8px; padding: 6px; }
+  .node { font-size: 14px; position: relative; display:flex; flex-wrap: wrap; align-items:center; gap: 2px 8px; min-height: 34px; padding: 3px 6px 3px 20px; margin: 3px 0; border: 1px solid var(--line); border-radius: 6px; background:#fff; }
+  .node::before { content: "▶"; position:absolute; left: 5px; top: 50%; transform: translateY(-50%); font-size: 11px; color: var(--accent); visibility: hidden; }
+  .node.active::before { visibility: visible; }
+  .node.active { outline: 2px solid var(--accent); background: #eff6ff; }
+  .node .lbl { flex: 1 1 8em; min-width: 0; overflow-wrap: anywhere; }
+  .node .lbl small { color: var(--muted); font-size: 12px; }
+  .node .res { flex: none; min-width: 1.2em; text-align: center; font-weight: 700; }
+  .node.mw { border-left: 4px solid #cbd5e1; }
+  .node.open { border-left-color: var(--accent); background: #f3f7ff; }
+  .node.closed { border-left-color: var(--ok); }
+  .node.dropped { border-color: var(--bad); border-left-color: var(--bad); background: #fef2f2; }
+  .node.ran { border-color: var(--ok); background: #f0fdf4; }
+  .node.skipped { opacity: .45; }
+  .node.upd { background: var(--panel); min-height: 56px; }
+  .pass { color: var(--ok); } .fail { color: var(--bad); }
+  .tog { padding: 3px 8px; font-size: 13px; border-color: var(--ok); color: var(--ok); flex: none; }
+  .tog.off { border-color: var(--bad); color: var(--bad); }
+  .tog:disabled { border-color: var(--line); color: var(--muted); cursor: default; background:#fff; }
+  .box { border: 1px solid var(--line); border-radius: 8px; padding: 3px 6px 3px; margin: 3px 0; background: #fafbfd; }
+  .box.skipped { opacity: .45; }
+  .box .tag { font-size: 13px; color: var(--muted); margin: 2px 0 0 2px; }
+  .box.inner { min-height: 0; }
+  .rtr:not(.small) .hs { min-height: 7.4em; }
+  .none { color: var(--muted); font-size: 13px; }
+
+  /* log */
+  .caption { color: var(--fg); font-size: 14px; min-height: 8.6em; background: var(--panel); border-radius: 8px; padding: 8px 10px; margin: 0 0 8px; }
+  @media (min-width: 820px) { .caption { min-height: 6.2em; } }
+  .log { height: 15.2em; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px; background:#fff; }
+  .log .ln { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.35; padding: 1px 0; }
+  .log .ln.last { background: #eff6ff; }
+  .log .empty { color: var(--muted); font-family: inherit; font-size: 14px; }
+  .status { margin-top: 8px; min-height: 5.4em; border-radius: 8px; padding: 8px 10px; background: var(--panel); font-size: 14px; }
+  .status.good { background: #f0fdf4; } .status.drop { background: #fef2f2; } .status.none { background: #fffbeb; }
+  details { margin-top: 10px; }
+  summary { cursor: pointer; color: var(--accent); }
+  pre { margin: 6px 0 0; padding: 8px 10px; background: #f8fafc; border: 1px solid var(--line); border-radius: 8px; overflow-x: auto; max-width: 100%; }
+  pre code { font-size: 12px; }
+  .legend { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Путь одного апдейта через Dispatcher</h1>
+
+  <div class="panel">
+    <h2>1. Какой апдейт пришёл</h2>
+    <div class="chips" id="chips" role="group" aria-label="Апдейт"></div>
+  </div>
+
+  <div class="buttons">
+    <button id="run" class="primary">Запустить</button>
+    <button id="step">Шаг</button>
+    <button id="reset">Сначала</button>
+    <button id="swap" title="Меняет порядок include_router">Поменять порядок роутеров</button>
+    <label>Скорость <select id="speed"><option value="1500">медленно</option><option value="900" selected>обычно</option><option value="450">быстро</option></select></label>
+  </div>
+
+  <div class="layout">
+    <div>
+      <h2>2. Дерево обработки (кнопки в строках переключают поведение)</h2>
+      <div class="tree" id="tree"></div>
+      <p class="legend"><b class="pass">пропускает дальше</b> — миддлварь вызывает <code>await handler(event, data)</code>; <b class="fail">отбрасывает</b> — возвращается, не вызвав его. Слева ▶ отмечена текущая строка. Каждая миддлварь и фильтр печатают строку в журнал — иначе путь не увидеть. Порядок строк сверен с настоящим aiogram 3.34 во всех комбинациях переключателей.</p>
+    </div>
+    <div>
+      <h2>3. Что происходит сейчас</h2>
+      <div class="caption" id="cap" aria-live="polite"></div>
+      <h2>Журнал выполнения</h2>
+      <div class="log mono" id="log" role="log"></div>
+      <div class="status" id="status"></div>
+    </div>
+  </div>
+
+</div>
+
+<script id="model">
+"use strict";
+// Pure model of the path of one update. No DOM here: tests/check_model.js evaluates this block under node
+// and compares its log and final status with a real aiogram 3.34 Dispatcher for every combination.
+const UPDATES = {
+  start:    { type: "message", text: "/start" },
+  hello:    { type: "message", text: "привет" },
+  how:      { type: "message", text: "как дела?" },
+  photo:    { type: "message", photo: true },
+  cb_like:  { type: "callback_query", data: "like" },
+  cb_other: { type: "callback_query", data: "other" },
+};
+
+// Handlers per router and observer, in registration order; `match` is the filter.
+const ROUTERS = {
+  user: {
+    name: "user_router",
+    message: {
+      outer: "user_router.message outer", outerCfg: "mwUserOuter",
+      rootFilter: "KnownUser()",
+      inner: "user_router.message inner", innerCfg: "mwUserInner",
+      handlers: [
+        { label: "CommandStart()", name: "cmd_start", match: (u) => !!u.text && (u.text === "/start" || u.text.startsWith("/start ")) },
+        { label: 'F.text == "привет"', name: "hello", match: (u) => u.text === "привет" },
+        { label: "F.photo", name: "photo", match: (u) => !!u.photo },
+      ],
+    },
+    callback_query: {
+      handlers: [{ label: 'F.data == "like"', name: "like", match: (u) => u.data === "like" }],
+    },
+  },
+  other: {
+    name: "other_router",
+    message: {
+      outer: "other_router.message outer", outerCfg: "mwOtherOuter",
+      handlers: [{ label: null, name: "echo", match: () => true }],
+    },
+    callback_query: { handlers: [] },
+  },
+};
+
+function simulate(cfg) {
+  const upd = UPDATES[cfg.kind];
+  const log = [];
+  const UNH = { unhandled: true };
+  let depth = 0, drop = null, ran = null;
+  const push = (t, node, ev, extra) => log.push(Object.assign({ t, node, ev, depth }, extra || {}));
+
+  // Middleware: code before `await handler(event, data)`, the call, code after it.
+  function mw(name, node, passes, next) {
+    push(name + ": до", node, "in");
+    depth++;
+    if (!passes) {
+      push(name + ": не вызывает handler", node, "drop");
+      depth--;
+      drop = name;
+      return null;
+    }
+    const r = next();
+    depth--;
+    push(name + ": после", node, "out", { unh: r === UNH });
+    return r;
+  }
+
+  function observe(key) {
+    const R = ROUTERS[key], spec = R[upd.type], k = key === "user" ? "u" : "o";
+    const body = () => {
+      if (spec.rootFilter) {
+        const ok = key === "user" ? cfg.known : true;
+        push("фильтр роутера " + spec.rootFilter + ": " + (ok ? "да" : "нет"), k + "_rf", ok ? "rf_yes" : "rf_no");
+        if (!ok) return UNH;
+      }
+      for (let i = 0; i < spec.handlers.length; i++) {
+        const h = spec.handlers[i], node = k + "_h" + i;
+        if (h.label) {
+          const ok = h.match(upd);
+          push("фильтр " + h.label + ": " + (ok ? "да" : "нет"), node, ok ? "f_yes" : "f_no",
+            { lastH: i === spec.handlers.length - 1 });
+          if (!ok) continue;
+        }
+        const call = () => {
+          push("хэндлер " + h.name, node, "handler");
+          ran = h.name;
+          return { handled: true };
+        };
+        return spec.inner ? mw(spec.inner, k + "_in", cfg[spec.innerCfg], call) : call();
+      }
+      return UNH;
+    };
+    return spec.outer ? mw(spec.outer, k + "_out", cfg[spec.outerCfg], body) : body();
+  }
+
+  const order = cfg.order === "user_first" ? ["user", "other"] : ["other", "user"];
+  const result = mw("dp.update outer", "dp_out", cfg.mwUpdate, () => {
+    for (const key of order) {
+      const r = observe(key);
+      if (r !== UNH) return r;
+    }
+    return UNH;
+  });
+  const status = result === UNH ? "unhandled" : ran ? "handler:" + ran : "dropped:" + drop;
+  return { log, status };
+}
+</script>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+const CHIPS = [
+  ["start", "/start"], ["hello", "«привет»"], ["how", "«как дела?»"],
+  ["photo", "фото"], ["cb_like", "кнопка like"], ["cb_other", "кнопка other"],
+];
+const UPD_TITLE = {
+  start: "сообщение «/start»", hello: "сообщение «привет»", how: "сообщение «как дела?»",
+  photo: "сообщение с фото", cb_like: "нажатие кнопки (data = «like»)", cb_other: "нажатие кнопки (data = «other»)",
+};
+
+const cfg = { kind: "hello", mwUpdate: true, mwUserOuter: true, mwUserInner: true, mwOtherOuter: true, known: true, order: "user_first" };
+let sim = simulate(cfg);
+let step = 0, timer = null, focusAfter = null;
+
+const MW_NAMES = { dp_out: "dp.update outer", u_out: "user_router.message outer", u_in: "user_router.message inner", o_out: "other_router.message outer" };
+
+function stateAt(n) {
+  const st = {}, filt = {};
+  for (let i = 0; i < n; i++) {
+    const e = sim.log[i];
+    if (e.ev === "in") st[e.node] = "open";
+    else if (e.ev === "out") st[e.node] = "closed";
+    else if (e.ev === "drop") st[e.node] = "dropped";
+    else if (e.ev === "handler") st[e.node] = "ran";
+    else if (e.ev === "f_yes" || e.ev === "rf_yes") filt[e.node] = true;
+    else if (e.ev === "f_no" || e.ev === "rf_no") filt[e.node] = false;
+  }
+  return { st, filt };
+}
+
+function togBtn(cfgKey, on, kindFilter) {
+  const txt = kindFilter ? (on ? "пропускает" : "не пропускает") : (on ? "пропускает дальше" : "отбрасывает");
+  return `<button class="tog ${on ? "" : "off"}" data-cfg="${cfgKey}" aria-label="${esc(txt)}">${txt}</button>`;
+}
+
+function render() {
+  const done = step >= sim.log.length;
+  const { st, filt } = stateAt(step);
+  const last = step > 0 ? sim.log[step - 1].node : "upd";
+  const type = UPDATES[cfg.kind].type;
+  const cls = (id, extra) => {
+    let c = "node " + (extra || "");
+    if (st[id]) c += " " + st[id];
+    else if (done && !(id in filt) && id !== "upd") c += " skipped";
+    if (last === id) c += " active";
+    return c;
+  };
+  const mark = (id) => (id in filt ? (filt[id] ? '<span class="res pass">✓</span>' : '<span class="res fail">✗</span>') : '<span class="res"></span>');
+
+  function router(key, idx) {
+    const R = ROUTERS[key], k = key === "user" ? "u" : "o", spec = R[type];
+    const visited = Object.keys(st).concat(Object.keys(filt)).some((n) => n.startsWith(k + "_"));
+    let h = `<div class="box rtr ${key === "other" ? "small" : ""} ${done && !visited ? "skipped" : ""}">`;
+    h += `<div class="tag"><code>${R.name}</code> — include_router №${idx + 1}</div>`;
+    // outer middleware of this router's observer
+    if (spec.outer) {
+      h += `<div class="${cls(k + "_out", "mw")}"><span class="lbl"><code>.${type}</code> outer middleware</span>${togBtn(spec.outerCfg, cfg[spec.outerCfg])}</div>`;
+    } else {
+      h += `<div class="node mw skipped"><span class="lbl none"><code>.${type}</code> outer middleware: нет</span></div>`;
+    }
+    if (spec.rootFilter) {
+      h += `<div class="${cls(k + "_rf")}"><span class="lbl">фильтр роутера <code>${spec.rootFilter}</code></span>${mark(k + "_rf")}${togBtn("known", cfg.known, true)}</div>`;
+    } else if (key === "user") {
+      h += `<div class="node skipped"><span class="lbl none">фильтр роутера: нет</span></div>`;
+    }
+    h += `<div class="hs">`;
+    if (!spec.handlers.length) h += `<div class="node skipped"><span class="lbl none">хэндлеров на <code>${type}</code> нет</span></div>`;
+    spec.handlers.forEach((hd, i) => {
+      const id = k + "_h" + i;
+      h += `<div class="${cls(id)}"><span class="lbl">${i + 1}. ${hd.label ? `<code>${esc(hd.label)}</code>` : "<small>без фильтров</small>"} → <code>${hd.name}</code></span>${hd.label ? mark(id) : ""}</div>`;
+    });
+    h += `</div>`;
+    if (spec.inner) {
+      h += `<div class="${cls(k + "_in", "mw")}"><span class="lbl"><code>.${type}</code> inner middleware <small>(перед хэндлером)</small></span>${togBtn(spec.innerCfg, cfg[spec.innerCfg])}</div>`;
+    } else if (key === "user") {
+      h += `<div class="node mw skipped"><span class="lbl none"><code>.${type}</code> inner middleware: нет</span></div>`;
+    }
+    return h + `</div>`;
+  }
+
+  const keys = cfg.order === "user_first" ? ["user", "other"] : ["other", "user"];
+  let html = `<div class="${cls("upd", "upd")}"><span class="lbl"><b>Update</b>: ${UPD_TITLE[cfg.kind]} <small>→ обозреватель <code>${type}</code></small></span></div>`;
+  html += `<div class="${cls("dp_out", "mw")}"><span class="lbl"><code>dp.update</code> outer middleware</span>${togBtn("mwUpdate", cfg.mwUpdate)}</div>`;
+  html += keys.map(router).join("");
+  $("tree").innerHTML = html;
+
+  // log
+  const lg = $("log");
+  if (step === 0) {
+    lg.innerHTML = `<div class="empty">Нажмите «Запустить» или «Шаг» — здесь появится журнал.</div>`;
+  } else {
+    lg.innerHTML = sim.log.slice(0, step).map((e, i) => {
+      const t = esc(e.t).replace(/: да$/, ': <b class="pass">да</b>').replace(/: нет$/, ': <b class="fail">нет</b>');
+      return `<div class="ln ${i === step - 1 ? "last" : ""}" style="padding-left:${e.depth * 14}px">${t}</div>`;
+    }).join("");
+    lg.scrollTop = lg.scrollHeight;
+  }
+
+  $("cap").innerHTML = caption(step === 0 ? null : sim.log[step - 1], done);
+  renderStatus(done);
+
+  $("run").textContent = timer ? "Пауза" : (done ? "Ещё раз" : "Запустить");
+  $("step").disabled = done;
+  $("reset").disabled = step === 0 && !timer;
+  $("swap").setAttribute("aria-pressed", cfg.order !== "user_first");
+
+  if (focusAfter) {
+    const el = document.querySelector(`[data-cfg="${focusAfter}"]`);
+    if (el) el.focus();
+    focusAfter = null;
+  }
+}
+
+function caption(e, done) {
+  if (!e) {
+    return UPDATES[cfg.kind].type === "message"
+      ? "Выберите апдейт, при желании переключите миддлвари и фильтр роутера в дереве, и запустите путь. Слои вложены друг в друга, как матрёшка: что вошло первым, выйдет последним."
+      : "Нажатие кнопки приходит как апдейт типа <code>callback_query</code>. Миддлвари и фильтр роутера в этом примере висят на <code>.message</code>, поэтому сюда они не попадут — посмотрим, что покажет путь.";
+  }
+  const nm = (n) => `<code>${esc(n)}</code>`;
+  const rt = (node) => nm(node.startsWith("u") ? "user_router" : "other_router");
+  switch (e.ev) {
+    case "in":
+      if (e.node === "dp_out") return `Апдейт входит в outer middleware на ${nm("dp.update")}: выполняется код <b>до</b> ${nm("await handler(event, data)")}. Это самый внешний слой, он видит любой апдейт.`;
+      if (e.node.endsWith("_out")) return `Диспетчер определил тип апдейта и передал его обозревателю ${nm("message")} роутера ${rt(e.node)}. Его outer middleware срабатывает раньше фильтров этого роутера и его хэндлеров.`;
+      return `Фильтры хэндлера пройдены, и только теперь срабатывает inner middleware: она стоит прямо перед хэндлером. Выполняется её код <b>до</b> ${nm("await handler(event, data)")}.`;
+    case "drop":
+      return `Миддлварь вернула управление, <b>не вызвав</b> ${nm("handler(event, data)")}: дальше апдейт не идёт — ни к хэндлерам, ни к следующим роутерам. Внешние слои при этом всё равно доработают свой код «после».`;
+    case "rf_yes":
+      return `Фильтр самого роутера ${rt(e.node)} сказал «да»: теперь по очереди проверяются фильтры его хэндлеров.`;
+    case "rf_no":
+      return `Фильтр роутера сказал «нет»: фильтры его хэндлеров даже не проверяются. Outer middleware этого роутера уже отработала — она стоит раньше фильтра.`;
+    case "f_yes":
+      return `Фильтр подошёл: этот хэндлер заберёт апдейт. Хэндлеры ниже по списку и следующие роутеры проверяться не будут.`;
+    case "f_no":
+      return e.lastH
+        ? `Фильтр сказал «нет», и хэндлеры этого роутера кончились: он возвращает апдейт назад, а диспетчер предложит его следующему роутеру (если он есть).`
+        : `Фильтр сказал «нет»: пробуем следующий хэндлер этого роутера, в порядке регистрации.`;
+    case "handler":
+      return `Хэндлер вызван и отработал. Дальше всё разворачивается в обратном порядке: каждый слой выполняет вторую половину кода — ту, что после ${nm("await handler(event, data)")}.`;
+    case "out":
+      if (e.unh) return `Из этого слоя апдейт никто не забрал: ${nm("await handler(event, data)")} вернулся, и слой выполнил код «после». ${e.node === "dp_out" ? "Апдейт остался необработанным." : "Диспетчер предложит апдейт следующему роутеру, если он есть."}`;
+      return `Выполнен код «после» этого слоя: ${nm("await handler(event, data)")} вернулся. Слои закрываются изнутри наружу — в порядке, обратном входу.`;
+  }
+  return "";
+}
+
+function renderStatus(done) {
+  const el = $("status");
+  if (!done) { el.className = "status"; el.innerHTML = "<b>Итог:</b> появится, когда путь будет пройден."; return; }
+  const s = sim.status;
+  if (s === "unhandled") {
+    el.className = "status none";
+    el.innerHTML = "<b>Итог: не обработан.</b> Ни один хэндлер не взял апдейт. Outer-миддлвари стоят раньше фильтров, поэтому они отработали и без хэндлера.";
+  } else if (s.startsWith("dropped:")) {
+    el.className = "status drop";
+    el.innerHTML = `<b>Итог: отброшен миддлварью</b> <code>${esc(s.slice(8))}</code>. Хэндлер не вызван, другие роутеры апдейт не увидели. Для aiogram такой апдейт всё равно «обработан»: миддлварь вернула не <code>UNHANDLED</code>.`;
+  } else {
+    el.className = "status good";
+    el.innerHTML = `<b>Итог: обработан.</b> Апдейт забрал хэндлер <code>${esc(s.slice(8))}</code>.`;
+  }
+}
+
+/* ---------- controls ---------- */
+function resim(keepStep) {
+  stop();
+  sim = simulate(cfg);
+  step = keepStep ? Math.min(step, sim.log.length) : 0;
+  render();
+}
+function stop() { if (timer) { clearInterval(timer); timer = null; } }
+function play() {
+  if (step >= sim.log.length) step = 0;
+  stop();
+  const tick = () => {
+    if (step >= sim.log.length) { stop(); render(); return; }
+    step++;
+    if (step >= sim.log.length) stop();
+    render();
+  };
+  timer = setInterval(tick, +$("speed").value);
+  tick();
+}
+
+$("chips").innerHTML = CHIPS.map(([k, t]) => `<button data-kind="${k}" aria-pressed="${k === cfg.kind}">${t}</button>`).join("");
+$("chips").addEventListener("click", (ev) => {
+  const b = ev.target.closest("button[data-kind]");
+  if (!b) return;
+  cfg.kind = b.dataset.kind;
+  document.querySelectorAll("#chips button").forEach((x) => x.setAttribute("aria-pressed", x === b));
+  resim(false);
+});
+$("tree").addEventListener("click", (ev) => {
+  const b = ev.target.closest("button[data-cfg]");
+  if (!b) return;
+  cfg[b.dataset.cfg] = !cfg[b.dataset.cfg];
+  focusAfter = b.dataset.cfg;
+  resim(false);
+});
+$("run").onclick = () => { if (timer) { stop(); render(); } else play(); };
+$("step").onclick = () => { stop(); if (step < sim.log.length) step++; render(); };
+$("reset").onclick = () => { stop(); step = 0; render(); };
+$("swap").onclick = () => { cfg.order = cfg.order === "user_first" ? "other_first" : "user_first"; resim(false); };
+$("speed").onchange = () => { if (timer) play(); };
+
+if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) $("speed").value = "1500";
+render();
+</script>
+</body>
+</html>
