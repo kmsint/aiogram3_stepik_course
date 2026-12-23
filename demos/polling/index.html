@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Как бот получает апдейты</title>
+<style>
+  :root { --fg:#1f2430; --muted:#6b7280; --accent:#2563eb; --bad:#dc2626; --ok:#16a34a; --bg:#ffffff; --panel:#f5f7fb; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin:0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--fg); background:var(--bg); }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 12px; }
+  h1 { font-size: 18px; margin: 0 0 8px; }
+  .controls { display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px 16px; background: var(--panel); padding: 10px 12px; border-radius: 8px; }
+  label { display:block; font-size: 14px; }
+  select { width: 100%; font: inherit; }
+  label.check { display:flex; align-items:center; gap:8px; }
+  label.check input { width: 18px; height: 18px; flex: none; }
+  .buttons { display:flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+  button { font: inherit; padding: 8px 12px; border: 1px solid var(--accent); background: #fff; color: var(--accent); border-radius: 6px; cursor: pointer; }
+  button.primary { background: var(--accent); color: #fff; }
+  button[aria-pressed=true] { background: var(--accent); color: #fff; }
+  button:disabled { opacity: .45; cursor: default; }
+  .modes { display:flex; flex-wrap:wrap; gap:8px; margin: 0 0 10px; }
+  .canvas-box { position: relative; width: 100%; height: 232px; border: 1px solid #e5e7eb; border-radius: 8px; overflow: hidden; }
+  canvas { display:block; width: 100%; height: 100%; }
+  .legend { margin-top: 6px; }
+  .legend span { display:inline-block; margin-right: 12px; font-size: 13px; color: var(--muted); }
+  .sw { display:inline-block; width: 16px; height: 8px; vertical-align: middle; margin-right: 4px; border-radius: 2px; }
+  .dot { display:inline-block; width: 10px; height: 10px; vertical-align: middle; margin-right: 4px; border-radius: 50%; }
+  .stats { display:grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 10px; }
+  @media (min-width: 700px) { .stats { grid-template-columns: repeat(6, 1fr); } }
+  .stat { background: var(--panel); border-radius: 8px; padding: 6px 10px; min-height: 3.6em; }
+  .stat small { display:block; color: var(--muted); font-size: 12px; line-height: 1.25; min-height: 2.5em; }
+  .stat b { font-size: 17px; font-variant-numeric: tabular-nums; }
+  .caption { color: var(--muted); font-size: 14px; margin-top: 8px; min-height: 9.6em; }
+  @media (min-width: 700px) { .caption { min-height: 4.4em; } }
+  .note { color: var(--muted); font-size: 13px; margin: 6px 0 0; min-height: 5.6em; }
+  @media (min-width: 700px) { .note { min-height: 2.9em; } }
+  .slot { min-height: 3.1em; font-size: 14px; }
+  .slot > div { display:none; }
+  .slot > div.on { display:block; }
+  #log { height: 150px; overflow-y: auto; margin-top: 10px; border: 1px solid #e5e7eb; border-radius: 8px; padding: 6px 8px; font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: #fff; }
+  #log div { white-space: normal; overflow-wrap: anywhere; }
+  #log .t { color: var(--muted); }
+  #log .dup { color: var(--bad); font-weight: 600; }
+  #log .ok { color: var(--ok); }
+  code { font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: #eef1f6; padding: 0 3px; border-radius: 3px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Как бот получает апдейты</h1>
+
+  <div class="modes" role="group" aria-label="Способ получения апдейтов">
+    <button id="m-polling" data-mode="polling" aria-pressed="true">Polling</button>
+    <button id="m-long" data-mode="long" aria-pressed="false">Long polling</button>
+    <button id="m-webhook" data-mode="webhook" aria-pressed="false">Webhook</button>
+  </div>
+
+  <div class="controls">
+    <div class="slot" aria-live="polite">
+      <div id="s-polling" class="on">Пауза между запросами: <b>3 с</b>, как в цикле из курса (<code>time.sleep(3)</code>). Запрос без <code>timeout</code>, то есть <code>timeout=0</code>.</div>
+      <div id="s-long">
+        <label>Параметр <code>timeout</code>, секунд
+          <select id="timeout"><option>5</option><option selected>10</option><option>20</option><option>30</option></select>
+        </label>
+      </div>
+      <div id="s-webhook">Бот ничего не запрашивает: Telegram сам присылает HTTPS POST на адрес вебхука.</div>
+    </div>
+    <div>
+      <label class="check"><input id="confirm" type="checkbox" checked><span>подтверждать апдейты (<code>offset</code> = последний <code>update_id</code> + 1)</span></label>
+    </div>
+  </div>
+  <p class="note" id="assume">Допущения демо: запрос идёт туда и обратно 0,1 с (по 0,05 с в каждую сторону), бот обрабатывает апдейт мгновенно. Номера апдейтов для наглядности начинаются с 1001. Неподтверждённые апдейты Telegram хранит не дольше 24 часов и отдаёт не больше 100 за один ответ (<code>limit</code> по умолчанию).</p>
+
+  <div class="buttons">
+    <button id="play" class="primary">Запустить</button>
+    <button id="step">Шаг</button>
+    <button id="reset">Сначала</button>
+    <button id="send">Написать боту</button>
+    <button id="newsched">Новое расписание</button>
+    <label style="display:flex;align-items:center;gap:6px">Скорость
+      <select id="speed" style="width:auto"><option value="1">×1</option><option value="2">×2</option><option value="5" selected>×5</option><option value="10">×10</option></select>
+    </label>
+  </div>
+
+  <div class="canvas-box"><canvas id="cv" role="img" aria-label="Временная шкала: пользователи, Telegram, бот"></canvas></div>
+  <div class="legend">
+    <span><i class="dot" style="background:#2563eb"></i>сообщение пользователя</span>
+    <span><i class="sw" style="background:#d97706"></i>апдейт хранится в Telegram</span>
+    <span><i class="sw" style="background:rgba(37,99,235,.3);height:10px"></i>соединение удерживается</span>
+    <span><i class="sw" style="background:#9ca3af;height:3px"></i>пустой ответ</span>
+    <span><i class="sw" style="background:#16a34a;height:3px"></i>ответ с апдейтами</span>
+    <span><i class="dot" style="background:#16a34a"></i>бот получил</span>
+    <span><i class="dot" style="background:#dc2626"></i>повторная обработка</span>
+    <span><i class="sw" style="background:#7c3aed;height:3px"></i>задержка</span>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><small id="l-req">Запросов getUpdates</small><b id="st-req">0</b></div>
+    <div class="stat"><small>Пустых ответов</small><b id="st-empty">0</b></div>
+    <div class="stat"><small>Средняя задержка доставки</small><b id="st-avg">—</b></div>
+    <div class="stat"><small>Максимальная задержка</small><b id="st-max">—</b></div>
+    <div class="stat"><small>Бот обработал апдейтов</small><b id="st-proc">0</b></div>
+    <div class="stat"><small>из них повторно</small><b id="st-dup">0</b></div>
+  </div>
+  <div class="caption" id="caption"></div>
+  <div id="log" aria-label="Журнал событий" tabindex="0"></div>
+</div>
+
+<script id="model">
+// Pure model of the three ways to get updates. No DOM here: tests/check.js runs this block under node.
+const MODEL = (function () {
+  const FIRST_ID = 1001;   // arbitrary; real update_id starts from "a certain positive number" and grows sequentially
+  const LIMIT = 100;       // getUpdates `limit` default
+  const PAUSE = 3;         // the course's polling loop: time.sleep(3)
+
+  // cfg: {mode: 'polling'|'long'|'webhook', timeout, confirm, rtt, duration}; times: moments when users write.
+  function simulate(cfg, times) {
+    const rtt = cfg.rtt, h = rtt / 2, D = cfg.duration;
+    const msgs = times.slice().sort((a, b) => a - b).map((t, i) => ({ id: FIRST_ID + i, t: t }));
+    const reqs = [], proc = [], seen = new Set();
+
+    if (cfg.mode === 'webhook') {
+      // Telegram -> bot: POST at the moment the update appears; the bot answers 200 at once.
+      for (const m of msgs) {
+        if (m.t > D) continue;
+        reqs.push({ kind: 'post', tSend: m.t, tArrive: m.t + h, tResp: m.t + h, tBack: m.t + rtt, ids: [m.id], offset: null, held: false });
+        proc.push({ id: m.id, t: m.t + h, dup: false, created: m.t });
+      }
+    } else {
+      const long = cfg.mode === 'long';
+      let offset = null, t = 0, guard = 0;
+      while (t <= D && guard++ < 5000) {
+        const arrive = t + h;
+        const ok = (m) => offset === null || m.id >= offset;
+        let respAt = arrive;
+        const now = msgs.filter((m) => m.t <= arrive && ok(m));
+        if (long && now.length === 0) {
+          const nxt = msgs.find((m) => m.t > arrive && ok(m));
+          respAt = nxt && nxt.t <= arrive + cfg.timeout ? nxt.t : arrive + cfg.timeout;
+        }
+        const ids = msgs.filter((m) => m.t <= respAt && ok(m)).slice(0, LIMIT).map((m) => m.id);
+        const tBack = respAt + h;
+        reqs.push({ kind: 'get', tSend: t, tArrive: arrive, tResp: respAt, tBack: tBack, ids: ids, offset: offset, held: long && respAt > arrive });
+        for (const id of ids) {
+          proc.push({ id: id, t: tBack, dup: seen.has(id), created: msgs.find((m) => m.id === id).t });
+          seen.add(id);
+        }
+        if (cfg.confirm && ids.length) offset = Math.max.apply(null, ids) + 1;
+        t = long ? tBack : tBack + PAUSE;
+      }
+    }
+    // Moment from which an update stops being stored: first request that arrives with offset > update_id.
+    const confirmedAt = {};
+    for (const r of reqs) {
+      if (r.kind !== 'get' || r.offset === null) continue;
+      for (const m of msgs) if (m.id < r.offset && confirmedAt[m.id] === undefined) confirmedAt[m.id] = r.tArrive;
+    }
+    return { cfg: cfg, msgs: msgs, reqs: reqs, proc: proc, confirmedAt: confirmedAt };
+  }
+
+  // Counters as of moment `now`.
+  function stats(sim, now) {
+    const post = sim.cfg.mode === 'webhook';
+    const requests = sim.reqs.filter((r) => r.tSend <= now).length;
+    const empty = post ? 0 : sim.reqs.filter((r) => r.tBack <= now && r.ids.length === 0).length;
+    const p = sim.proc.filter((x) => x.t <= now);
+    const delays = p.filter((x) => !x.dup).map((x) => x.t - x.created);
+    return {
+      requests: requests, empty: empty, processed: p.length, dups: p.filter((x) => x.dup).length,
+      avg: delays.length ? delays.reduce((a, b) => a + b, 0) / delays.length : null,
+      max: delays.length ? Math.max.apply(null, delays) : null,
+    };
+  }
+  return { simulate: simulate, stats: stats, FIRST_ID: FIRST_ID, LIMIT: LIMIT, PAUSE: PAUSE };
+})();
+</script>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const D = 60, RTT = 0.1;
+const reduced = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+const qs = new URLSearchParams(location.search);
+
+function mulberry32(a) { return function () { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const rnd = qs.get("seed") ? mulberry32(+qs.get("seed")) : Math.random;
+const fmt = (x) => x.toFixed(2).replace(".", ",");
+const fmtT = (x) => x.toFixed(2).replace(".", ",") + " с";
+
+let mode = "polling", times = [4.3, 11.4, 13.9, 27.4, 38.9, 49.2];
+let sim, now = 0, playing = false, last = 0, raf = 0, timer = 0, eventTimes = [], events = [], logCount = -1;
+
+function cfg() { return { mode: mode, timeout: +$("timeout").value, confirm: $("confirm").checked, rtt: RTT, duration: D }; }
+
+function reqText(r) {
+  if (r.kind === "post") return "";
+  const p = [];
+  if (r.offset !== null) p.push("offset=" + r.offset);
+  p.push("timeout=" + (mode === "long" ? +$("timeout").value : 0));
+  return "getUpdates(" + p.join(", ") + ")";
+}
+const idsText = (ids) => "[" + ids.slice(0, 4).join(", ") + (ids.length > 4 ? ", … ещё " + (ids.length - 4) : "") + "]";
+
+function rebuild() {
+  sim = MODEL.simulate(cfg(), times);
+  const set = new Set([0, D]);
+  const ev = [];
+  for (const m of sim.msgs) { if (m.t <= D) { set.add(m.t); ev.push({ t: m.t, o: 0, h: "<span class=t>" + fmtT(m.t) + "</span> пользователь написал боту, Telegram сохранил апдейт <b>" + m.id + "</b>" }); } }
+  for (const r of sim.reqs) {
+    for (const k of ["tSend", "tArrive", "tResp", "tBack"]) if (r[k] <= D) set.add(r[k]);
+    if (r.kind === "post") {
+      ev.push({ t: r.tSend, o: 1, h: "<span class=t>" + fmtT(r.tSend) + "</span> Telegram → бот: POST с апдейтом " + r.ids[0] });
+      ev.push({ t: r.tBack, o: 2, h: "<span class=t>" + fmtT(r.tBack) + "</span> бот → Telegram: 200 OK" });
+      continue;
+    }
+    ev.push({ t: r.tSend, o: 1, h: "<span class=t>" + fmtT(r.tSend) + "</span> бот → " + reqText(r) });
+    if (r.held) ev.push({ t: r.tArrive, o: 2, h: "<span class=t>" + fmtT(r.tArrive) + "</span> Telegram: апдейтов нет, держу соединение" });
+    ev.push({ t: r.tBack, o: 3, h: "<span class=t>" + fmtT(r.tBack) + "</span> Telegram → бот: ответ " + (r.ids.length ? "<span class=ok>" + idsText(r.ids) + "</span>" : "[] (пусто)") });
+  }
+  for (const x of sim.proc) ev.push({ t: x.t, o: 4, h: "<span class=t>" + fmtT(x.t) + "</span> " + (x.dup ? "<span class=dup>бот снова обработал апдейт " + x.id + " (повтор!)</span>" : "бот обработал апдейт " + x.id + ", задержка " + fmtT(x.t - x.created)) });
+  ev.sort((a, b) => a.t - b.t || a.o - b.o);
+  events = ev; eventTimes = Array.from(set).sort((a, b) => a - b); logCount = -1;
+}
+
+// ---------- drawing ----------
+const cv = $("cv"), g = cv.getContext("2d");
+const LANES = { users: 30, tg: 78, bot: 126 }, DLY0 = 156;
+function resize() {
+  const r = window.devicePixelRatio || 1, b = cv.parentNode;
+  cv.width = Math.round(b.clientWidth * r); cv.height = Math.round(b.clientHeight * r);
+  g.setTransform(r, 0, 0, r, 0, 0);
+}
+function draw() {
+  const W = cv.parentNode.clientWidth, H = cv.parentNode.clientHeight;
+  const x0 = 8, x1 = W - 10, X = (t) => x0 + (t / D) * (x1 - x0);
+  g.clearRect(0, 0, W, H);
+  g.font = "11px system-ui, sans-serif"; g.textBaseline = "middle";
+  // lane bands
+  const bands = [["Пользователи", LANES.users], ["Telegram", LANES.tg], ["Бот", LANES.bot]];
+  bands.forEach((b, i) => { g.fillStyle = i % 2 ? "#ffffff" : "#f5f7fb"; g.fillRect(0, b[1] - 24, W, 48); });
+  g.fillStyle = "#f5f7fb"; g.fillRect(0, DLY0 - 6, W, 40);
+  g.fillStyle = "#6b7280"; g.textAlign = "left";
+  for (const b of bands) g.fillText(b[0], 4, b[1] - 16);
+  g.fillText("Задержка: от сообщения до получения ботом", 4, DLY0 - 1);
+  // axis
+  g.strokeStyle = "#d1d5db"; g.fillStyle = "#6b7280"; g.textAlign = "center";
+  for (let t = 0; t <= D; t += 10) { g.beginPath(); g.moveTo(X(t), 198); g.lineTo(X(t), 203); g.stroke(); g.fillText(t + " с", Math.min(Math.max(X(t), 12), W - 14), 214); }
+  g.beginPath(); g.moveTo(x0, 198); g.lineTo(x1, 198); g.stroke();
+
+  const prog = (t1, t2) => Math.max(0, Math.min(1, t2 > t1 ? (now - t1) / (t2 - t1) : (now >= t1 ? 1 : 0)));
+  const seg = (ta, ya, tb, yb, color, w) => {
+    const p = prog(ta, tb); if (now < ta) return;
+    g.strokeStyle = color; g.lineWidth = w; g.beginPath(); g.moveTo(X(ta), ya);
+    g.lineTo(X(ta) + (X(tb) - X(ta)) * p, ya + (yb - ya) * p); g.stroke();
+  };
+  const dense = sim.reqs.length > 120;
+  const yTg = LANES.tg + 7, yBot = LANES.bot - 7;
+  // stored updates (Telegram lane)
+  if (mode !== "webhook") for (const m of sim.msgs) {
+    if (m.t > now) continue;
+    const end = Math.min(now, sim.confirmedAt[m.id] !== undefined ? sim.confirmedAt[m.id] : D);
+    g.fillStyle = "#d97706"; g.fillRect(X(m.t), LANES.tg + 12, Math.max(2, X(end) - X(m.t)), 4);
+  }
+  // held connections
+  for (const r of sim.reqs) if (r.held && now > r.tArrive) {
+    const e = Math.min(now, r.tResp);
+    g.fillStyle = "rgba(37,99,235,.3)"; g.fillRect(X(r.tArrive), LANES.tg - 7, Math.max(1, X(e) - X(r.tArrive)), 12);
+  }
+  // arrows
+  for (const r of sim.reqs) {
+    if (r.tSend > now) break;
+    if (r.kind === "post") {
+      seg(r.tSend, yTg, r.tArrive, yBot, "#16a34a", 1.5);
+      seg(r.tArrive, yBot, r.tBack, yTg, "#9ca3af", 1);
+    } else {
+      seg(r.tSend, yBot, r.tArrive, yTg, "#2563eb", dense ? 0.6 : 1.5);
+      if (now >= r.tResp) seg(r.tResp, yTg, r.tBack, yBot, r.ids.length ? "#16a34a" : "#9ca3af", dense ? 0.6 : (r.ids.length ? 2 : 1.5));
+    }
+  }
+  // messages
+  g.textAlign = "left";
+  let lastU = -99;
+  for (const m of sim.msgs) {
+    if (m.t > now) continue;
+    g.strokeStyle = "rgba(37,99,235,.35)"; g.lineWidth = 1; g.setLineDash([2, 3]);
+    g.beginPath(); g.moveTo(X(m.t), LANES.users); g.lineTo(X(m.t), LANES.tg - 7); g.stroke(); g.setLineDash([]);
+    g.fillStyle = "#2563eb"; g.beginPath(); g.arc(X(m.t), LANES.users, 5, 0, 7); g.fill();
+    if (X(m.t) - lastU > 34) { g.fillStyle = "#1f2430"; g.fillText(String(m.id), Math.min(X(m.t) + 7, W - 30), LANES.users + 1); lastU = X(m.t); }
+  }
+  // received by the bot
+  const shown = sim.proc.filter((x) => x.t <= now);
+  let lastB = -99;
+  for (const x of shown) {
+    g.fillStyle = x.dup ? "#dc2626" : "#16a34a";
+    g.beginPath(); g.arc(X(x.t), LANES.bot + 4, x.dup ? 3.5 : 5, 0, 7); g.fill();
+    if (X(x.t) - lastB > 34) { g.fillStyle = "#1f2430"; g.textAlign = "left"; g.fillText(String(x.id), Math.min(X(x.t) + 7, W - 30), LANES.bot + 14); lastB = X(x.t); }
+  }
+  // delays
+  sim.msgs.forEach((m, i) => {
+    if (m.t > now || m.t > D) return;
+    const y = DLY0 + 8 + (i % 3) * 11, got = sim.proc.find((x) => x.id === m.id && !x.dup);
+    const done = got && got.t <= now, end = done ? got.t : now;
+    g.strokeStyle = "#7c3aed"; g.lineWidth = 2; g.setLineDash(done ? [] : [4, 3]);
+    g.beginPath(); g.moveTo(X(m.t), y); g.lineTo(X(end), y); g.stroke(); g.setLineDash([]);
+    if (done) { g.fillStyle = "#7c3aed"; g.textAlign = "left"; const label = fmtT(got.t - m.t); g.fillText(label, Math.min(X(end) + 4, W - 46), y); }
+  });
+  // playhead
+  g.strokeStyle = "#1f2430"; g.lineWidth = 1; g.beginPath(); g.moveTo(X(now), 4); g.lineTo(X(now), 198); g.stroke();
+}
+
+// ---------- panel ----------
+function panel() {
+  const s = MODEL.stats(sim, now);
+  $("st-req").textContent = s.requests;
+  $("st-empty").textContent = s.empty;
+  $("st-avg").textContent = s.avg === null ? "—" : fmtT(s.avg);
+  $("st-max").textContent = s.max === null ? "—" : fmtT(s.max);
+  $("st-proc").textContent = s.processed;
+  $("st-dup").textContent = s.dups;
+  $("l-req").textContent = mode === "webhook" ? "POST-запросов от Telegram" : "Запросов getUpdates";
+  let c = {
+    polling: "Бот спрашивает каждые 3 с, как цикл из курса: ответ приходит сразу, есть апдейты или нет. Апдейт, пришедший сразу после запроса, ждёт следующего. Серые стрелки: запросы, на которые Telegram ответил пустым списком.",
+    long: "Telegram держит запрос открытым (синяя полоса), пока апдейтов нет, и отвечает в тот же миг, как появился апдейт. Если за timeout секунд ничего не пришло, он отвечает пустым списком, и бот тут же спрашивает снова.",
+    webhook: "Бот ничего не спрашивает: Telegram сам шлёт HTTPS POST на адрес вебхука, как только появился апдейт. Пока вебхук установлен, getUpdates не работает, а offset не нужен.",
+  }[mode];
+  if (mode !== "webhook" && !$("confirm").checked && s.dups > 0)
+    c += " Без offset Telegram считает апдейты неподтверждёнными (оранжевые полосы не кончаются) и отдаёт их снова в каждом ответе, а бот обрабатывает одни и те же сообщения снова и снова (красные точки)." + (mode === "long" ? " Ответ непустой, поэтому и удерживать нечего: запросы идут один за другим." : "");
+  $("caption").textContent = c;
+  // log
+  let n = 0; while (n < events.length && events[n].t <= now + 1e-9) n++;
+  if (n !== logCount) {
+    logCount = n;
+    $("log").innerHTML = events.slice(Math.max(0, n - 60), n).map((e) => "<div>" + e.h + "</div>").join("");
+    $("log").scrollTop = $("log").scrollHeight;
+  }
+  $("send").disabled = now >= D;
+  $("step").disabled = now >= D;
+  $("play").textContent = playing ? "Пауза" : "Запустить";
+}
+function render() { draw(); panel(); }
+
+// ---------- control ----------
+function stop() { playing = false; cancelAnimationFrame(raf); clearInterval(timer); }
+function toStart() { stop(); now = 0; rebuild(); render(); }
+function frame(ts) {
+  if (!playing) return;
+  now = Math.min(D, now + (ts - last) / 1000 * (+$("speed").value)); last = ts;
+  if (now >= D) playing = false;
+  render(); if (playing) raf = requestAnimationFrame(frame);
+}
+function stepOnce() {
+  const t = eventTimes.find((x) => x > now + 1e-9);
+  now = t === undefined ? D : t; render();
+}
+$("play").onclick = () => {
+  if (playing) { stop(); render(); return; }
+  if (now >= D) { now = 0; }
+  playing = true;
+  if (reduced) { timer = setInterval(() => { stepOnce(); if (now >= D) { stop(); render(); } }, 700); }
+  else { last = performance.now(); raf = requestAnimationFrame(frame); }
+  render();
+};
+$("step").onclick = () => { stop(); stepOnce(); };
+$("reset").onclick = toStart;
+$("send").onclick = () => { if (now >= D) return; times.push(Math.round(now * 100) / 100); rebuild(); render(); };
+$("newsched").onclick = () => { times = Array.from({ length: 6 }, () => Math.round((2 + rnd() * 50) * 10) / 10); toStart(); };
+document.querySelectorAll(".modes button").forEach((b) => b.onclick = () => {
+  mode = b.dataset.mode;
+  document.querySelectorAll(".modes button").forEach((x) => x.setAttribute("aria-pressed", x === b));
+  for (const k of ["polling", "long", "webhook"]) $("s-" + k).classList.toggle("on", k === mode);
+  $("confirm").disabled = mode === "webhook";
+  toStart();
+});
+$("timeout").onchange = toStart;
+$("confirm").onchange = toStart;
+window.addEventListener("resize", () => { resize(); render(); });
+if (qs.get("mode")) { const b = $("m-" + qs.get("mode")); if (b) b.click(); }
+resize(); rebuild(); render();
+</script>
+</body>
+</html>
