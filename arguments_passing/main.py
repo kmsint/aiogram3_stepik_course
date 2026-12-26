@@ -22,7 +22,7 @@ async def main() -> None:
     some_var_1 = 1
     some_var_2 = 'Some text'
 
-    # Регистриуем роутеры в диспетчере
+    # Регистрируем роутеры в диспетчере
     dp.include_router(user_handlers.router)
     dp.include_router(other_handlers.router)
 

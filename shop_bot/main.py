@@ -27,7 +27,7 @@ async def main():
     bot = Bot(token=config.tg_bot.token, parse_mode='HTML')
     dp = Dispatcher()
 
-    # Регистриуем роутеры в диспетчере
+    # Регистрируем роутеры в диспетчере
     dp.include_router(user_handlers.router)
     dp.include_router(admin_handlers.router)
     dp.include_router(other_handlers.router)

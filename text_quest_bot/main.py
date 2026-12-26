@@ -35,7 +35,7 @@ async def main():
     # Настраиваем главное меню бота
     await set_main_menu(bot)
 
-    # Регистриуем роутеры в диспетчере
+    # Регистрируем роутеры в диспетчере
     dp.include_router(user_router)
     dp.include_router(other_router)
 
