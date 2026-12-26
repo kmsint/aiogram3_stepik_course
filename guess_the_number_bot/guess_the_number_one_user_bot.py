@@ -70,7 +70,7 @@ async def process_cancel_command(message: Message):
         )
     else:
         await message.answer(
-            'А мы итак с вами не играем. '
+            'А мы и так с вами не играем. '
             'Может, сыграем разок?'
         )
 
@@ -111,7 +111,7 @@ async def process_negative_answer(message: Message):
 
 
 # Этот хэндлер будет срабатывать на отправку пользователем чисел от 1 до 100
-@dp.message(lambda x: x.text and x.text.isdigit() and 1 <= int(x.text) <= 100)
+@dp.message(lambda x: x.text and x.text.isdecimal() and 1 <= int(x.text) <= 100)
 async def process_numbers_answer(message: Message):
     if user['in_game']:
         if int(message.text) == user['secret_number']:
