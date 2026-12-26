@@ -286,4 +286,4 @@ async def get_statistics(conn: AsyncConnection) -> list[tuple[Any, ...]] | None:
         )
         rows = await data.fetchall()
     logger.info("Users activity got from table=`activity`")
-    return [*rows] if rows else None
+    return rows if rows else None

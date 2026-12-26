@@ -14,14 +14,14 @@ async def main() -> None:
 
     # Задаём базовую конфигурацию логирования
     logging.basicConfig(
-        level=logging.getLevelName(level=config.log.level),
+        level=config.log.level,
         format=config.log.format,
     )
     # Инициализируем бот и диспетчер
     bot = Bot(token=config.bot.token)
     dp = Dispatcher()
 
-    # Регистриуем роутеры в диспетчере
+    # Регистрируем роутеры в диспетчере
     dp.include_router(user.router)
     dp.include_router(other.router)
 
